@@ -1,0 +1,153 @@
+// ============ Input: keyboard, touch and gamepad, merged per player ============
+const Input = (() => {
+  const makeState = () => ({ left: false, right: false, lastDir: 0, jumpQueued: false, attackQueued: false, sources: {} })
+  const players = { p1: makeState(), p2: makeState() }
+  let mode = 'two'           // 'one' (vs CPU) or 'two'
+  let onPause = () => {}
+  let onToggleSfx = () => {}
+  let onToggleMusic = () => {}
+  let touchUsed = false
+
+  // A "source" (a key, a touch button, a gamepad) holds a direction until released.
+  function setHeld(pid, src, action, down) {
+    const p = players[pid]
+    if (down) p.sources[src] = action
+    else delete p.sources[src]
+    const held = Object.values(p.sources)
+    p.left = held.includes('left')
+    p.right = held.includes('right')
+    if (down && (action === 'left' || action === 'right')) p.lastDir = action === 'left' ? -1 : 1
+  }
+  function trigger(pid, action) {
+    if (action === 'jump') players[pid].jumpQueued = true
+    if (action === 'attack') players[pid].attackQueued = true
+  }
+  function press(pid, src, action, down) {
+    if (action === 'left' || action === 'right') setHeld(pid, src, action, down)
+    else if (down) trigger(pid, action)
+  }
+
+  // Direction for a player: most recently pressed of the held directions
+  function dir(pid) {
+    const p = players[pid]
+    if (p.left && p.right) return p.lastDir
+    if (p.left) return -1
+    if (p.right) return 1
+    return 0
+  }
+  function consume(pid) {
+    const p = players[pid]
+    const r = { jump: p.jumpQueued, attack: p.attackQueued }
+    p.jumpQueued = p.attackQueued = false
+    return r
+  }
+  function clear() {
+    for (const pid in players) Object.assign(players[pid], makeState())
+  }
+
+  // ---------- Keyboard ----------
+  const KEYMAP = {
+    KeyA: ['p1', 'left'], KeyD: ['p1', 'right'], KeyW: ['p1', 'jump'], Space: ['p1', 'attack'], KeyS: ['p1', 'attack'],
+    ArrowLeft: ['p2', 'left'], ArrowRight: ['p2', 'right'], ArrowUp: ['p2', 'jump'], ArrowDown: ['p2', 'attack']
+  }
+  function mapKey(code) {
+    const m = KEYMAP[code]
+    if (!m) return null
+    // In 1-player mode the arrow keys drive player one as well
+    return mode === 'one' && m[0] === 'p2' ? ['p1', m[1]] : m
+  }
+
+  window.addEventListener('keydown', e => {
+    if (e.code === 'Escape' || e.code === 'KeyP') { onPause(); return }
+    if (e.code === 'KeyM') { onToggleSfx(); return }
+    if (e.code === 'KeyN') { onToggleMusic(); return }
+    const m = mapKey(e.code)
+    if (!m) return
+    if (document.activeElement && document.activeElement.tagName === 'BUTTON' && e.code === 'Space') document.activeElement.blur()
+    e.preventDefault()
+    if (e.repeat) return
+    press(m[0], 'key:' + e.code, m[1], true)
+  })
+  window.addEventListener('keyup', e => {
+    const m = mapKey(e.code)
+    if (m) press(m[0], 'key:' + e.code, m[1], false)
+  })
+  window.addEventListener('blur', clear)
+
+  // ---------- Touch buttons ----------
+  const touchEl = document.getElementById('touch')
+  const LABEL = { left: '◀', right: '▶', jump: '▲', attack: '⚔' }
+
+  function button(pid, action, extra = '') {
+    const b = document.createElement('button')
+    b.className = 'tbtn ' + (action === 'attack' ? 'atk ' : '') + extra
+    b.textContent = LABEL[action]
+    b.setAttribute('aria-label', `${pid} ${action}`)
+    const src = `touch:${pid}:${action}`
+    const down = e => { e.preventDefault(); b.classList.add('down'); press(pid, src, action, true); if (navigator.vibrate && action === 'attack') navigator.vibrate(12) }
+    const up = e => { e.preventDefault(); b.classList.remove('down'); press(pid, src, action, false) }
+    b.addEventListener('pointerdown', down)
+    b.addEventListener('pointerup', up)
+    b.addEventListener('pointercancel', up)
+    b.addEventListener('pointerleave', up)
+    b.addEventListener('contextmenu', e => e.preventDefault())
+    return b
+  }
+  function pad(cls, children) {
+    const d = document.createElement('div')
+    d.className = 'pad ' + cls
+    children.forEach(c => d.appendChild(c))
+    return d
+  }
+
+  function buildTouch() {
+    touchEl.innerHTML = ''
+    if (mode === 'one') {
+      touchEl.appendChild(pad('row', [button('p1', 'left'), button('p1', 'right')]))
+      touchEl.appendChild(pad('row', [button('p1', 'jump'), button('p1', 'attack')]))
+    } else {
+      // two players sharing one screen: each gets a compact cluster on their side
+      touchEl.appendChild(pad('grid2 small p1', [button('p1', 'jump'), button('p1', 'attack'), button('p1', 'left'), button('p1', 'right')]))
+      touchEl.appendChild(pad('grid2 small p2', [button('p2', 'attack'), button('p2', 'jump'), button('p2', 'left'), button('p2', 'right')]))
+    }
+  }
+
+  const isTouchDevice = () => touchUsed || window.matchMedia('(pointer: coarse)').matches
+  window.addEventListener('touchstart', () => { touchUsed = true }, { passive: true, once: true })
+
+  function showTouch(show) {
+    touchEl.classList.toggle('hidden', !(show && isTouchDevice()))
+  }
+
+  // ---------- Gamepads ----------
+  const padPrev = [{}, {}]
+  function pollGamepads() {
+    const pads = navigator.getGamepads ? Array.from(navigator.getGamepads()).filter(Boolean) : []
+    pads.slice(0, 2).forEach((gp, i) => {
+      const pid = mode === 'one' ? 'p1' : (i === 0 ? 'p1' : 'p2')
+      const ax = gp.axes[0] || 0
+      const btn = n => !!(gp.buttons[n] && gp.buttons[n].pressed)
+      const state = {
+        left: ax < -0.4 || btn(14),
+        right: ax > 0.4 || btn(15),
+        jump: btn(0) || btn(12),
+        attack: btn(2) || btn(1) || btn(5)
+      }
+      const prev = padPrev[i]
+      for (const a of ['left', 'right', 'jump', 'attack']) {
+        if (state[a] !== !!prev[a]) press(pid, `pad${i}:${a}`, a, state[a])
+      }
+      if (btn(9) && !prev.start) onPause()
+      state.start = btn(9)
+      padPrev[i] = state
+    })
+  }
+
+  return {
+    dir, consume, clear, press, pollGamepads, showTouch, isTouchDevice,
+    setMode(m) { mode = m; clear(); buildTouch() },
+    onPause(fn) { onPause = fn },
+    onToggleSfx(fn) { onToggleSfx = fn },
+    onToggleMusic(fn) { onToggleMusic = fn }
+  }
+})()

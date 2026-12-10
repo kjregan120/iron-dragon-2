@@ -1,86 +1,296 @@
-/* * {
-    border-color: black;
-    backdrop-color: black;
-    background-position: cover; 
-    background-color: black;
-};  */
+/* ============ Iron Dragon — layout & UI ============ */
+:root {
+  --p1: #818cf8;
+  --p2: #f472b6;
+  --dmg: #dc2626;
+  --frame: #c0c0c8;
+  --bg: #0b0b12;
+  --font: 'Press Start 2P', ui-monospace, 'Courier New', monospace;
+}
 
+*, *::before, *::after { box-sizing: border-box; }
 
+html, body {
+  margin: 0;
+  height: 100%;
+  background: radial-gradient(ellipse at center, #1c1b2e 0%, var(--bg) 70%);
+  color: #fff;
+  font-family: var(--font);
+  overflow: hidden;
+  overscroll-behavior: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
+}
 
-.Main 
-{
-    /* position: relative;
-    /* display: block; */
-    /* align-items: center;
-    inset: 0px;
-    display: flex;
-    align-content: center;
-    justify-content: space-evenly;
-    flex-direction: row; */ 
-    /* max-width: 1200px; */
-    margin: 0 auto;
-    /* width: 98%; */
-    display: block;
-    /* background-color: black; */
-    /* background-position: cover; */
- };
+/* Stage: always centered, as large as the screen allows at 16:9 */
+body {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 100vh;
+  min-height: 100dvh;
+}
 
+#stage {
+  position: relative;
+  width: min(100vw, calc(100vh * 16 / 9), 1600px);
+  width: min(100vw, calc(100dvh * 16 / 9), 1600px);
+  container-type: inline-size;
+}
 
+#game {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  container-type: inline-size;
+  overflow: hidden;
+  background: #000;
+  box-shadow: 0 0 0 3px #22223a, 0 20px 60px rgba(0, 0, 0, .6);
+  border-radius: 6px;
+}
 
+#canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
 
- .Top
- {
-    height: 100px; 
- };
+.hidden { display: none !important; }
 
+/* ---------- HUD ---------- */
+#hud {
+  position: absolute;
+  top: 2.4cqw;
+  left: 2cqw;
+  right: 2cqw;
+  display: flex;
+  align-items: flex-end;
+  pointer-events: none;
+}
 
+.bar { flex: 1; display: flex; flex-direction: column; gap: .6cqw; }
+.bar.p1 { align-items: flex-start; }
+.bar.p2 { align-items: flex-end; }
+.bar .name { font-size: max(7px, 1.3cqw); text-shadow: .2cqw .2cqw 0 #000; }
+.bar.p1 .name { color: var(--p1); }
+.bar.p2 .name { color: var(--p2); }
 
- /* @media screen and (max-width: 1400px) {
-     
-    .Main
-    {
-        margin-right: 825px !important;
-        margin-left: -925px !important
-    };
-  }; */
+.track {
+  position: relative;
+  width: 100%;
+  height: 3cqw;
+  background: var(--dmg);
+  border: .4cqw solid var(--frame);
+  overflow: hidden;
+}
+.bar.p1 .track { border-right: none; }
+.bar.p2 .track { border-left: none; }
 
- /* media queries for tablets and mobile phones *OK* */
- /* @media screen and (max-width: 768px) {
-     
-    .Main
-    {
-        margin-right: 425px !important
-    };
-  }; */
-  
-  /* media queries for mobile phones and smaller */
-  /* @media screen and (max-width: 575px) {
+.fill {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 100%;
+  transition: width .35s ease-out;
+}
+.bar.p1 .fill { right: 0; background: var(--p1); }
+.bar.p2 .fill { left: 0; background: var(--p2); }
 
-    .Main
-    {
-        margin-right: 425px !important
-    };
-  
-  }; */
+#timer {
+  flex-shrink: 0;
+  width: 9cqw;
+  height: 4.8cqw;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #000;
+  border: .4cqw solid var(--frame);
+  font-size: max(10px, 1.8cqw);
+}
+#timer.low { color: #f87171; animation: pulse .5s infinite alternate; }
+@keyframes pulse { to { transform: scale(1.08); } }
 
-  /* media queries for mobile phones and smaller *OK* */
-  /* @media screen and (max-width: 420px) {
-  
-    .Main
-    {
-        margin-right: 425px !important
-    };
+/* ---------- Toolbar ---------- */
+#toolbar {
+  position: absolute;
+  top: .8cqw;
+  right: .8cqw;
+  display: flex;
+  gap: .5cqw;
+  z-index: 6;
+}
+#hud:not(.hidden) ~ #toolbar { top: 8.4cqw; right: 50%; transform: translateX(50%); }
 
-  }; */
+button.icon {
+  width: max(32px, 3.6cqw);
+  height: max(32px, 3.6cqw);
+  padding: 0;
+  border: 2px solid rgba(255, 255, 255, .35);
+  border-radius: 6px;
+  background: rgba(0, 0, 0, .45);
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+}
+button.icon svg { width: 62%; height: 62%; fill: #fff; stroke: #fff; }
+button.icon .off { display: none; }
+button.icon.muted .on { display: none; }
+button.icon.muted .off { display: inline; }
+button.icon.muted { opacity: .55; }
 
-  /* media queries for mobile phones and smaller *OK* */
-  /* @media screen and (max-width: 375px) {
-  
-    .Main
-    {
-        margin-right: 425px !important
-    };
+/* ---------- Banner (3-2-1 FIGHT / K.O.) ---------- */
+#banner {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 7cqw;
+  color: #fde047;
+  text-shadow: .5cqw .5cqw 0 #7c2d12, 0 0 2cqw rgba(253, 224, 71, .5);
+  pointer-events: none;
+  z-index: 4;
+}
+#banner.pop { animation: pop .7s ease-out both; }
+@keyframes pop {
+  0%   { transform: scale(2.2); opacity: 0; }
+  25%  { transform: scale(1);   opacity: 1; }
+  80%  { transform: scale(1);   opacity: 1; }
+  100% { transform: scale(.9);  opacity: 0; }
+}
 
-  }; */
-  
-  
+/* ---------- Overlay menus ---------- */
+.overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2cqw;
+  padding: 3cqw;
+  text-align: center;
+  background: rgba(8, 8, 16, .72);
+  backdrop-filter: blur(2px);
+}
+#menuMain { background: linear-gradient(180deg, rgba(8,8,16,.35), rgba(8,8,16,.8)); }
+
+.overlay h1 {
+  margin: 0;
+  font-size: 7cqw;
+  line-height: 1.2;
+  color: #fde047;
+  text-shadow: .6cqw .6cqw 0 #b91c1c, 1.2cqw 1.2cqw 0 #000;
+  letter-spacing: .3cqw;
+}
+.overlay h2 { margin: 0; font-size: 3.6cqw; color: #fde047; text-shadow: .4cqw .4cqw 0 #000; }
+.overlay h3 { margin: 0 0 1.2cqw; font-size: 1.6cqw; }
+.overlay p { margin: .6cqw 0; font-size: 1.3cqw; line-height: 1.8; }
+.overlay p.small { font-size: 1.1cqw; color: #cbd5e1; max-width: 70cqw; }
+.c1 { color: var(--p1); }
+.c2 { color: var(--p2); }
+
+.buttons { display: flex; flex-direction: column; gap: 1.2cqw; align-items: stretch; min-width: 30cqw; }
+
+.overlay button {
+  font-family: var(--font);
+  font-size: max(11px, 1.6cqw);
+  padding: max(10px, 1.3cqw) max(16px, 2.4cqw);
+  color: #fff;
+  background: #b91c1c;
+  border: .35cqw solid #fca5a5;
+  border-radius: 4px;
+  box-shadow: 0 .5cqw 0 #450a0a;
+  cursor: pointer;
+  transition: transform .08s, filter .15s;
+}
+.overlay button:hover, .overlay button:focus-visible { filter: brightness(1.2); outline: none; transform: translateY(-2px); }
+.overlay button:active { transform: translateY(.3cqw); box-shadow: 0 .2cqw 0 #450a0a; }
+.overlay button.ghost { background: transparent; border-color: #64748b; box-shadow: none; }
+
+kbd {
+  display: inline-block;
+  font-family: var(--font);
+  font-size: .9em;
+  padding: .3em .5em;
+  border: 2px solid #94a3b8;
+  border-bottom-width: 4px;
+  border-radius: 4px;
+  background: #1e293b;
+}
+.controls-grid { display: flex; gap: 8cqw; text-align: left; }
+
+#rotateHint {
+  position: absolute;
+  left: 50%;
+  top: 12cqw;
+  transform: translateX(-50%);
+  pointer-events: none;
+  animation: fadeout 4s 3s forwards;
+  font-size: max(9px, 1.6cqw);
+  background: rgba(0, 0, 0, .6);
+  padding: 1cqw 2cqw;
+  border-radius: 4px;
+  z-index: 6;
+  white-space: nowrap;
+}
+
+@keyframes fadeout { to { opacity: 0; } }
+
+/* ---------- Touch controls ---------- */
+#touch {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  padding: 0 2cqw 2.5cqw;
+  pointer-events: none;
+  z-index: 3;
+}
+.pad { display: grid; gap: 1.2cqw; pointer-events: none; }
+.pad.row { grid-auto-flow: column; }
+.pad.grid2 { grid-template-columns: repeat(2, auto); }
+
+.tbtn {
+  pointer-events: auto;
+  touch-action: none;
+  width: clamp(48px, 8.5cqw, 92px);
+  height: clamp(48px, 8.5cqw, 92px);
+  border-radius: 50%;
+  border: 3px solid rgba(255, 255, 255, .55);
+  background: rgba(20, 20, 35, .38);
+  color: #fff;
+  font-family: var(--font);
+  font-size: clamp(14px, 2.4cqw, 26px);
+  display: grid;
+  place-items: center;
+  padding: 0;
+}
+.tbtn.atk { background: rgba(185, 28, 28, .5); border-color: #fca5a5; }
+.tbtn.down { background: rgba(255, 255, 255, .45); transform: scale(.93); }
+.pad.p1 .tbtn { border-color: var(--p1); }
+.pad.p2 .tbtn { border-color: var(--p2); }
+.pad.small .tbtn { width: clamp(44px, 7cqw, 76px); height: clamp(44px, 7cqw, 76px); }
+
+/* Phones held upright: put the controls under the game instead of over it */
+@media (orientation: portrait) and (pointer: coarse) {
+  body { align-items: flex-start; }
+  #stage { width: 100vw; padding-top: max(16px, env(safe-area-inset-top)); }
+  #game { border-radius: 0; }
+  #touch {
+    position: static;
+    padding: 6vw 4vw max(6vw, env(safe-area-inset-bottom));
+    align-items: center;
+  }
+  .tbtn { width: 18vw; height: 18vw; font-size: 5vw; }
+  .pad.small .tbtn { width: 14vw; height: 14vw; }
+  .pad { gap: 3vw; }
+}

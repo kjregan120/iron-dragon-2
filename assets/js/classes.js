@@ -1,218 +1,164 @@
-
-// render background image
+// ============ Sprite: draws (and optionally animates) a sprite sheet ============
 class Sprite {
-    constructor({ position, imageSrc, scale = 1, framesMax = 1, offset = {x: 0, y: 0} }) {
-        this.position = position
-        this.width = 50
-        this.height = 150
-        this.image = new Image()
-        this.image.src = imageSrc
-        this.scale = scale
-        this.framesMax = framesMax
-        this.framesCurrent = 0,
-        this.framesElapsed = 0
-        this.framesHold = 5
-        this.offset = offset
-      }
+  constructor({ position, imageSrc, scale = 1, framesMax = 1, offset = { x: 0, y: 0 }, framesHold = 5 }) {
+    this.position = position
+    this.width = 50
+    this.height = 150
+    this.image = new Image()
+    this.image.src = imageSrc
+    this.scale = scale
+    this.framesMax = framesMax
+    this.framesCurrent = 0
+    this.framesElapsed = 0
+    this.framesHold = framesHold
+    this.offset = offset
+    this.flipped = false
+  }
 
-    draw() {
-      c.drawImage(
-        this.image, 
-        this.framesCurrent * (this.image.width / this.framesMax),
-        0,
-        // Set crop width and height
-        this.image.width / this.framesMax,
-        this.image.height,
-        this.position.x - this.offset.x, 
-        this.position.y - this.offset.y, 
-        (this.image.width / this.framesMax)* this.scale, 
-        this.image.height * this.scale
-        )
+  draw(c) {
+    const img = this.image
+    if (!img.complete || !img.naturalWidth) return
+    const fw = img.width / this.framesMax
+    const dx = this.position.x - this.offset.x
+    const dy = this.position.y - this.offset.y
+    const w = fw * this.scale
+    const h = img.height * this.scale
+    if (this.flipped) {
+      // Mirror around the centre of the fighter's body
+      const cx = this.position.x + this.width / 2
+      c.save()
+      c.translate(cx, 0)
+      c.scale(-1, 1)
+      c.drawImage(img, this.framesCurrent * fw, 0, fw, img.height, dx - cx, dy, w, h)
+      c.restore()
+    } else {
+      c.drawImage(img, this.framesCurrent * fw, 0, fw, img.height, dx, dy, w, h)
     }
+  }
 
-    animateFrames() {
+  animateFrames() {
     this.framesElapsed++
     if (this.framesElapsed % this.framesHold === 0) {
-    if (this.framesCurrent < this.framesMax -1) {
-    this.framesCurrent++
+      this.framesCurrent = this.framesCurrent < this.framesMax - 1 ? this.framesCurrent + 1 : 0
+    }
+  }
+
+  step() { this.animateFrames() }
+}
+
+// ============ Fighter ============
+const GROUND_Y = 330   // y position where a fighter stands on the ground
+const GRAVITY = 0.7
+
+class Fighter extends Sprite {
+  constructor({ name, position, imageSrc, scale = 1, framesMax = 1, offset, sprites, attackBox, baseFacing = 1, hitFrame }) {
+    super({ position, imageSrc, scale, framesMax, offset })
+    this.name = name
+    this.startPosition = { ...position }
+    this.velocity = { x: 0, y: 0 }
+    this.sprites = sprites
+    this.baseFacing = baseFacing   // which way the artwork faces: 1 = right, -1 = left
+    this.facing = baseFacing
+    this.hitFrame = hitFrame       // attack frame on which damage lands
+    this.attackBox = {
+      position: { x: position.x, y: position.y },
+      offset: attackBox.offset,
+      width: attackBox.width,
+      height: attackBox.height
+    }
+    for (const key in this.sprites) {
+      this.sprites[key].image = new Image()
+      this.sprites[key].image.src = this.sprites[key].imageSrc
+    }
+    this.reset()
+  }
+
+  reset() {
+    this.position.x = this.startPosition.x
+    this.position.y = this.startPosition.y
+    this.velocity.x = 0
+    this.velocity.y = 0
+    this.health = 100
+    this.dead = false
+    this.isAttacking = false
+    this.knockback = 0
+    this.wasAirborne = false
+    this.facing = this.baseFacing
+    this.image = this.sprites.idle.image
+    this.framesMax = this.sprites.idle.framesMax
+    this.framesCurrent = 0
+    this.framesElapsed = 0
+  }
+
+  get onGround() { return this.position.y >= GROUND_Y }
+  get center() { return this.position.x + this.width / 2 }
+  is(name) { return this.image === this.sprites[name].image }
+  get busy() {  // locked into an animation that movement can't interrupt
+    return this.dead || this.is('death') ||
+      (this.is('takeHit') && this.framesCurrent < this.sprites.takeHit.framesMax - 1)
+  }
+
+  updateAttackBox() {
+    const ab = this.attackBox
+    const ox = this.facing === this.baseFacing ? ab.offset.x : this.width - ab.offset.x - ab.width
+    ab.position.x = this.position.x + ox
+    ab.position.y = this.position.y + ab.offset.y
+  }
+
+  step(arenaWidth) {
+    if (!this.dead) this.animateFrames()
+    if (this.is('death') && this.framesCurrent === this.sprites.death.framesMax - 1) this.dead = true
+
+    this.flipped = this.facing !== this.baseFacing
+
+    this.position.x += this.velocity.x + this.knockback
+    this.knockback *= 0.8
+    if (Math.abs(this.knockback) < 0.1) this.knockback = 0
+    this.position.x = clamp(this.position.x, 10, arenaWidth - this.width - 10)
+
+    this.position.y += this.velocity.y
+    if (this.position.y >= GROUND_Y) {
+      this.position.y = GROUND_Y
+      this.velocity.y = 0
     } else {
-      this.framesCurrent = 0
-    }  
-  }
-}
-
-    update() {
-      this.draw()
-      this.animateFrames()
-  } 
-}
-
-  class Fighter extends Sprite {
-    constructor ({ 
-      position, 
-      velocity, 
-      color = 'red', 
-      imageSrc, 
-      scale = 1, 
-      framesMax = 1,
-      offset = {x: 0, y: 0},
-      sprites,
-      attackBox = { offset: {}, width: undefined, height: undefined }
-     }) {
-
-        super ({
-          position,
-          imageSrc,
-          scale, 
-          framesMax,
-          offset
-         
-        })
-        
-        this.velocity = velocity
-        this.width = 50
-        this.height = 150
-        this.lastKey
-        this.attackBox = {
-          position: {
-            x: this.position.x,
-            y: this.position.y
-          },
-          offset: attackBox.offset,
-          width: attackBox.width,
-          height: attackBox.height
-        }
-        this.color = color
-        this.isAttacking
-        this.health = 100
-        this.framesCurrent = 0,
-        this.framesElapsed = 0
-        this.framesHold = 5,
-        this.sprites = sprites
-        this.dead = false
-
-        for (const sprite in this.sprites) {
-          sprites[sprite].image = new Image()
-          sprites[sprite].image.src = sprites[sprite].imageSrc
-        }
-      }
-  
-
-    
-    update() {
-        this.draw()
-        if (!this.dead) this.animateFrames()
-
-        // attack boxes
-        this.attackBox.position.x = this.position.x + this.attackBox.offset.x
-        this.attackBox.position.y = this.position.y + this.attackBox.offset.y
-
-        // c.fillRect(this.attackBox.position.x, this.attackBox.position.y, this.attackBox.width, this.attackBox.height)
-
-        this.position.x += this.velocity.x /* references the keydown left to right movement */
-        this.position.y += this.velocity.y
-        // over time position.y will have 10 pixels added to it for each from we loop over - allows player to fall
-
-        // Gravity function
-        if (this.position.y + this.height + this.velocity.y >= canvas.height - 96 ) { /* 96 px is the height of the ground from the bottom of the canvas - players fall to the top of the ground*/
-            this.velocity.y = 0
-            this.position.y = 330
-        } else
-        this.velocity.y += gravity /* keeps players from dropping below the canvas */
+      this.velocity.y += GRAVITY
     }
-
-    attack() {
-      this.switchSprite('attack1')
-      this.isAttacking = true
-    //   setTimeout(() => {
-    //   this.isAttacking = false
-    // }, 1000)
+    this.updateAttackBox()
   }
 
-  takeHit() {
-    // this.switchSprite('takeHit')
-    this.health -= 20
-
-    if (this.health <= 0) {
-      this.switchSprite('death')
-    } else this.switchSprite('takeHit')
-  }  
-
-  switchSprite(sprite) {
-    if (this.image === this.sprites.death.image) {
-      if (this.framesCurrent === this.sprites.death.framesMax - 1)
-      this.dead = true
-    return 
+  jump() {
+    if (!this.onGround || this.busy) return false
+    this.velocity.y = -20
+    return true
   }
 
+  attack() {
+    if (this.busy || this.is('attack1')) return false
+    this.switchSprite('attack1')
+    this.isAttacking = true
+    return true
+  }
 
-    // overrides other animations with the attack animation
-    if (this.image === this.sprites.attack1.image && this.framesCurrent < this.sprites.attack1.framesMax -1 ) 
-    return
+  takeHit(damage, fromDir) {
+    this.health = Math.max(0, this.health - damage)
+    this.knockback = 7 * fromDir
+    this.isAttacking = false
+    if (this.health <= 0) this.switchSprite('death')
+    else this.switchSprite('takeHit', true)
+  }
 
-    // override when fighter gets hit
-    if (this.image === this.sprites.takeHit.image && this.framesCurrent < this.sprites.takeHit.framesMax -1 ) 
-    return
-
-
-    switch (sprite) {
-      case 'idle':
-        if (this.image !== this.sprites.idle.image) {
-      this.image = this.sprites.idle.image
-      this.framesMax = this.sprites.idle.framesMax
-      this.framesCurrent = 0 
-        }
-      break
-
-      case 'run':
-        if (this.image !== this.sprites.run.image) {
-        this.image = this.sprites.run.image
-        this.framesMax = this.sprites.run.framesMax
-        this.framesCurrent = 0 
-        }
-      break
-
-      case 'jump':
-        if (this.image !== this.sprites.jump.image) {
-          this.image = this.sprites.jump.image
-          this.framesMax = this.sprites.jump.framesMax
-          this.framesCurrent = 0
-          }
-      break  
-
-      case 'fall':
-        if (this.image !== this.sprites.fall.image) {
-          this.image = this.sprites.fall.image
-          this.framesMax = this.sprites.fall.framesMax
-          this.framesCurrent = 0
-          }
-          break  
-
-      case 'attack1':
-        if (this.image !== this.sprites.attack1.image) {
-          this.image = this.sprites.attack1.image
-          this.framesMax = this.sprites.attack1.framesMax
-          this.framesCurrent = 0
-          }
-      break
-
-      case 'takeHit':
-        if (this.image !== this.sprites.takeHit.image) {
-          this.image = this.sprites.takeHit.image
-          this.framesMax = this.sprites.takeHit.framesMax
-          this.framesCurrent = 0
-          }
-      break
-
-      case 'death':
-        if (this.image !== this.sprites.death.image) {
-          this.image = this.sprites.death.image
-          this.framesMax = this.sprites.death.framesMax
-          this.framesCurrent = 0
-          }
-      break  
+  switchSprite(sprite, force = false) {
+    if (this.is('death')) return
+    if (!force) {
+      // let attack and hit-reaction animations finish before anything else plays
+      if (this.is('attack1') && this.framesCurrent < this.sprites.attack1.framesMax - 1) return
+      if (this.is('takeHit') && this.framesCurrent < this.sprites.takeHit.framesMax - 1) return
     }
+    const s = this.sprites[sprite]
+    if (!s || this.image === s.image) return
+    this.image = s.image
+    this.framesMax = s.framesMax
+    this.framesCurrent = 0
+    this.framesElapsed = 0
   }
 }
-
-
