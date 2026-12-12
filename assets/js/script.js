@@ -6,8 +6,7 @@ canvas.height = 576
 c.imageSmoothingEnabled = false
 
 const ROUND_TIME = 60
-const DAMAGE = 20
-const MOVE_SPEED = 5
+const GROUND_LINE = 482   // screen y of the fighters' feet
 
 const $ = id => document.getElementById(id)
 const ui = {
@@ -16,14 +15,11 @@ const ui = {
   btnPause: $('btnPause'), btnSound: $('btnSound'), btnMusic: $('btnMusic'),
   rotateHint: $('rotateHint'), resultText: $('resultText'), resultSub: $('resultSub'),
   menus: {
-    main: $('menuMain'), difficulty: $('menuDifficulty'), controls: $('menuControls'),
+    main: $('menuMain'), difficulty: $('menuDifficulty'), stage: $('menuStage'), controls: $('menuControls'),
     pause: $('menuPause'), over: $('menuOver')
-  }
+  },
+  btnNext: $('btnNext')
 }
-
-// ---------- Scenery ----------
-const background = new Sprite({ position: { x: 0, y: 0 }, imageSrc: './assets/images/background.png' })
-const shop = new Sprite({ position: { x: 600, y: 128 }, imageSrc: './assets/images/shop.png', scale: 2.75, framesMax: 6 })
 
 // ---------- Fighters ----------
 const player = new Fighter({
@@ -47,7 +43,7 @@ const player = new Fighter({
   attackBox: { offset: { x: 100, y: 50 }, width: 150, height: 50 }
 })
 
-const enemy = new Fighter({
+let enemy = new Fighter({
   name: 'KENJI',
   position: { x: 790, y: 0 },
   imageSrc: './assets/images/kenji/Idle.png',
@@ -68,26 +64,84 @@ const enemy = new Fighter({
   attackBox: { offset: { x: -125, y: 50 }, width: 175, height: 50 }
 })
 
+// Stage 2 villain: a hulking oni-masked warrior monk with an iron kanabo club.
+// Slow, heavy and hard to stagger, but every blow lands like a falling temple bell.
+const onimaru = new Fighter({
+  name: 'ONIMARU',
+  position: { x: 770, y: 0 },
+  imageSrc: './assets/images/onimaru/Idle.png',
+  framesMax: 6,
+  scale: 2.5,
+  width: 60,
+  offset: { x: 220, y: 168 },
+  baseFacing: 1,
+  startFacing: -1,
+  hitFrame: 3,
+  stats: { damage: 34, speed: 3.6, jump: -16.5, maxHealth: 160, weight: 2, heavy: true, armor: true },
+  sprites: {
+    idle:    { imageSrc: './assets/images/onimaru/Idle.png', framesMax: 6, framesHold: 8 },
+    run:     { imageSrc: './assets/images/onimaru/Run.png', framesMax: 8, framesHold: 6 },
+    jump:    { imageSrc: './assets/images/onimaru/Jump.png', framesMax: 2 },
+    fall:    { imageSrc: './assets/images/onimaru/Fall.png', framesMax: 2 },
+    attack1: { imageSrc: './assets/images/onimaru/Attack1.png', framesMax: 6, framesHold: 6 },
+    takeHit: { imageSrc: './assets/images/onimaru/Take Hit.png', framesMax: 4 },
+    death:   { imageSrc: './assets/images/onimaru/Death.png', framesMax: 8, framesHold: 7 }
+  },
+  attackBox: { offset: { x: 40, y: -10 }, width: 150, height: 150 }
+})
+
+// ---------- Stages ----------
+const lantern = x => new Sprite({
+  position: { x, y: GROUND_LINE - 128 }, imageSrc: './assets/images/temple/lantern.png', scale: 2, framesMax: 6, framesHold: 8
+})
+const STAGES = [
+  {
+    name: 'Forest Road', rival: enemy, music: 0, petals: false,
+    background: new Sprite({ position: { x: 0, y: 0 }, imageSrc: './assets/images/background.png' }),
+    props: [new Sprite({ position: { x: 600, y: 128 }, imageSrc: './assets/images/shop.png', scale: 2.75, framesMax: 6 })]
+  },
+  {
+    name: 'Kurayama Temple', rival: onimaru, music: 1, petals: true,
+    background: new Sprite({ position: { x: 0, y: 0 }, imageSrc: './assets/images/temple/background.png' }),
+    props: [lantern(300), lantern(640)]
+  }
+]
+STAGES[1].props[1].framesElapsed = 3   // keep the two flames out of step
+
+let stageIndex = 0
+let stage = STAGES[0]
+
 const cpu = new CpuController(enemy, player)
+
+function setStage(i) {
+  stageIndex = i
+  stage = STAGES[i]
+  enemy = stage.rival
+  cpu.self = enemy
+  enemy.reset()
+  game.petals = stage.petals ? makePetals(46) : []
+}
 
 // ---------- Game state ----------
 const game = {
   state: 'menu',      // menu | countdown | fight | over
   paused: false,
   mode: 'two',        // 'one' = vs CPU, 'two' = local versus
+  pendingMode: 'two', // mode chosen in the menus, before the stage is picked
   level: 'normal',
   timeLeft: ROUND_TIME,
   frame: 0,
   countdownFrames: 0,
   overFrames: 0,
   shake: 0,
-  sparks: []
+  sparks: [],
+  petals: []
 }
 
 // ---------- Menus ----------
 function showMenu(name) {
   for (const k in ui.menus) ui.menus[k].classList.toggle('hidden', k !== name)
-  const firstBtn = name && ui.menus[name].querySelector('button')
+  const firstBtn = name && ui.menus[name].querySelector('button:not(.hidden)')
   if (firstBtn && !Input.isTouchDevice()) firstBtn.focus({ preventScroll: true })
 }
 
@@ -96,9 +150,11 @@ document.querySelectorAll('.overlay button').forEach(btn => {
     Sound.init()
     Sound.sfx.click()
     const a = btn.dataset.action
-    if (a === 'one') showMenu('difficulty')
-    else if (a === 'two') startMatch('two')
-    else if (['easy', 'normal', 'hard'].includes(a)) { game.level = a; startMatch('one') }
+    if (a === 'one') { game.pendingMode = 'one'; showMenu('difficulty') }
+    else if (a === 'two') { game.pendingMode = 'two'; showMenu('stage') }
+    else if (['easy', 'normal', 'hard'].includes(a)) { game.level = a; showMenu('stage') }
+    else if (a.startsWith('stage')) { setStage(+a.slice(5)); startMatch(game.pendingMode) }
+    else if (a === 'next') { setStage(stageIndex + 1); startMatch('one') }
     else if (a === 'controls') showMenu('controls')
     else if (a === 'back') showMenu('main')
     else if (a === 'resume') togglePause(false)
@@ -123,7 +179,7 @@ function startMatch(mode) {
   game.countdownFrames = 0
   ui.p1Health.style.width = '100%'
   ui.p2Health.style.width = '100%'
-  ui.p2name.textContent = mode === 'one' ? `KENJI · CPU ${game.level.toUpperCase()}` : 'KENJI'
+  ui.p2name.textContent = mode === 'one' ? `${enemy.name} · CPU ${game.level.toUpperCase()}` : enemy.name
   ui.timer.textContent = ROUND_TIME
   ui.timer.classList.remove('low')
   ui.hud.classList.remove('hidden')
@@ -132,7 +188,7 @@ function startMatch(mode) {
   Input.showTouch(true)
   updateRotateHint()
   Sound.stopMusic()
-  Sound.startMusic()
+  Sound.startMusic(stage.music)
 }
 
 function toMainMenu() {
@@ -154,10 +210,10 @@ function togglePause(force) {
   game.paused = want
   Input.clear()
   if (want) { Sound.stopMusic(); showMenu('pause') }
-  else { Sound.startMusic(); showMenu(null) }
+  else { Sound.startMusic(stage.music); showMenu(null) }
 }
 Input.onPause(() => {
-  if (!ui.menus.controls.classList.contains('hidden') || !ui.menus.difficulty.classList.contains('hidden')) { showMenu('main'); return }
+  if (['controls', 'difficulty', 'stage'].some(k => !ui.menus[k].classList.contains('hidden'))) { showMenu('main'); return }
   togglePause()
 })
 ui.btnPause.addEventListener('click', () => { Sound.init(); togglePause() })
@@ -177,8 +233,9 @@ Input.onToggleMusic(toggleMusic)
 refreshSoundButtons()
 
 // ---------- Banner ----------
-function banner(text) {
+function banner(text, small = false) {
   ui.banner.textContent = text
+  ui.banner.classList.toggle('title', small)
   ui.banner.classList.remove('pop')
   void ui.banner.offsetWidth  // restart the CSS animation
   ui.banner.classList.add('pop')
@@ -192,13 +249,13 @@ function controlFighter(f, opp, dir, actions) {
   if (!f.is('attack1') && Math.abs(opp.center - f.center) > 4) f.facing = Math.sign(opp.center - f.center)
 
   if (dir) {
-    f.velocity.x = dir * MOVE_SPEED
+    f.velocity.x = dir * f.stats.speed
     f.switchSprite('run')
   } else {
     f.switchSprite('idle')
   }
   if (actions.jump && f.jump()) Sound.sfx.jump()
-  if (actions.attack && f.attack()) Sound.sfx.swing()
+  if (actions.attack && f.attack()) f.stats.heavy ? Sound.sfx.heavySwing() : Sound.sfx.swing()
 
   if (f.velocity.y < 0) f.switchSprite('jump')
   else if (f.velocity.y > 0) f.switchSprite('fall')
@@ -208,12 +265,13 @@ function resolveAttack(attacker, defender) {
   if (!attacker.isAttacking || !attacker.is('attack1')) { attacker.isAttacking = false; return }
   if (attacker.framesCurrent !== attacker.hitFrame) return
   attacker.isAttacking = false
+  if (attacker.stats.heavy) { Sound.sfx.smash(); game.shake = Math.max(game.shake, 5) }   // the club hits the dirt
   if (defender.health <= 0) return
   if (rectangularCollision({ rectangle1: attacker, rectangle2: defender })) {
-    defender.takeHit(DAMAGE, Math.sign(defender.center - attacker.center) || attacker.facing)
+    defender.takeHit(attacker.stats.damage, Math.sign(defender.center - attacker.center) || attacker.facing)
     const bar = defender === player ? ui.p1Health : ui.p2Health
-    bar.style.width = defender.health + '%'
-    game.shake = 10
+    bar.style.width = defender.healthPct + '%'
+    game.shake = attacker.stats.heavy ? 16 : 10
     spawnSparks(defender.center, defender.position.y + 70, attacker.facing)
     if (defender.health <= 0) Sound.sfx.ko()
     else Sound.sfx.hit()
@@ -222,7 +280,7 @@ function resolveAttack(attacker, defender) {
 
 // keep fighters from walking through each other while both are standing
 function separate() {
-  const overlapX = player.width - Math.abs(player.center - enemy.center)
+  const overlapX = (player.width + enemy.width) / 2 - Math.abs(player.center - enemy.center)
   const verticalOverlap = Math.abs(player.position.y - enemy.position.y) < 100
   if (overlapX > 0 && verticalOverlap && !player.dead && !enemy.dead) {
     const push = overlapX / 2
@@ -238,17 +296,55 @@ function spawnSparks(x, y, dir) {
   }
 }
 
+// ---------- Falling sakura petals (temple stage) ----------
+function makePetals(n) {
+  return Array.from({ length: n }, (_, i) => respawnPetal({ front: i % 4 === 0 }, true))
+}
+function respawnPetal(p, anywhere = false) {
+  const fromTree = Math.random() < 0.6
+  p.x = anywhere ? rand(0, canvas.width) : fromTree ? rand(0, 240) : rand(-60, canvas.width * 0.7)
+  p.y = anywhere ? rand(0, GROUND_LINE) : fromTree ? rand(60, 240) : rand(-30, -5)
+  p.vx = rand(0.5, 1.4); p.vy = rand(0.45, 1.0)
+  p.ph = rand(0, Math.PI * 2); p.spin = rand(0.04, 0.09)
+  p.color = Math.random() < 0.5 ? '#f4cde4' : Math.random() < 0.6 ? '#e2a6cf' : '#c27aab'
+  return p
+}
+function updatePetals() {
+  for (const p of game.petals) {
+    p.ph += p.spin
+    p.x += p.vx + Math.sin(p.ph) * 0.7
+    p.y += p.vy + Math.cos(p.ph * 0.7) * 0.25
+    if (p.y > GROUND_LINE + 4 || p.x > canvas.width + 10) respawnPetal(p)
+  }
+}
+function drawPetals(front) {
+  for (const p of game.petals) {
+    if (p.front !== front) continue
+    c.fillStyle = p.color
+    const flat = Math.sin(p.ph) > 0   // flutter: alternate between a wide and a tall petal
+    const s = p.front ? 2 : 1
+    c.fillRect(Math.round(p.x), Math.round(p.y), (flat ? 4 : 2) * s, (flat ? 2 : 4) * s)
+  }
+}
+
 function endRound(reason) {
   game.state = 'over'
   game.overFrames = 0
   Input.clear()
   ui.timer.classList.remove('low')
+  // compare health as a share of each fighter's pool (Onimaru has more health than Mack)
+  const p1Won = player.healthPct > enemy.healthPct
+  const cleared = game.mode === 'one' && p1Won && stageIndex === STAGES.length - 1
+  const hasNext = game.mode === 'one' && p1Won && !cleared
   let text
-  if (player.health === enemy.health) text = 'Tie'
-  else if (game.mode === 'one') text = player.health > enemy.health ? 'You Win!' : 'You Lose'
-  else text = player.health > enemy.health ? 'Player 1 Wins' : 'Player 2 Wins'
+  if (player.healthPct === enemy.healthPct) text = 'Tie'
+  else if (game.mode === 'one') text = cleared ? 'Victory!' : p1Won ? 'You Win!' : 'You Lose'
+  else text = p1Won ? 'Player 1 Wins' : 'Player 2 Wins'
   ui.resultText.textContent = text
-  ui.resultSub.textContent = reason === 'ko' ? 'K.O.!' : 'Time up!'
+  ui.resultSub.textContent = (reason === 'ko' ? 'K.O.!' : 'Time up!') +
+    (cleared ? ` ${enemy.name} has fallen. The mountain is free.` : '')
+  ui.btnNext.classList.toggle('hidden', !hasNext)
+  if (hasNext) ui.btnNext.textContent = `Next: ${STAGES[stageIndex + 1].name}`
   banner(reason === 'ko' ? 'K.O.' : 'TIME')
   Sound.stopMusic()
 }
@@ -271,7 +367,8 @@ function tick(now) {
 function update() {
   Input.pollGamepads()
   if (game.paused) return
-  shop.step()
+  for (const p of stage.props) p.step()
+  updatePetals()
 
   if (game.state === 'menu') {
     // idle attract-mode animation behind the menu
@@ -286,9 +383,10 @@ function update() {
 
   if (game.state === 'countdown') {
     const f = game.countdownFrames++
-    const marks = { 0: '3', 45: '2', 90: '1' }
+    if (f === 0) banner(stage.name, true)
+    const marks = { 50: '3', 95: '2', 140: '1' }
     if (marks[f] !== undefined) { banner(marks[f]); Sound.sfx.beep(false) }
-    if (f === 135) { banner('FIGHT!'); Sound.sfx.fight(); game.state = 'fight'; game.frame = 0 }
+    if (f === 185) { banner('FIGHT!'); Sound.sfx.fight(); game.state = 'fight'; game.frame = 0 }
     Input.consume('p1'); Input.consume('p2')
   } else if (game.state === 'fight') {
     p1Actions = Input.consume('p1'); p1Dir = Input.dir('p1')
@@ -309,7 +407,7 @@ function update() {
   } else if (game.state === 'over') {
     game.overFrames++
     if (game.overFrames === 90) {
-      const winnerExists = player.health !== enemy.health
+      const winnerExists = player.healthPct !== enemy.healthPct
       if (winnerExists) Sound.sfx.victory()
       showMenu('over')
     }
@@ -342,12 +440,14 @@ function render() {
   if (game.shake > 0) c.translate(rand(-1, 1) * game.shake * 0.6, rand(-1, 1) * game.shake * 0.4)
   c.fillStyle = '#000'
   c.fillRect(-20, -20, canvas.width + 40, canvas.height + 40)
-  background.draw(c)
-  shop.draw(c)
+  stage.background.draw(c)
+  for (const p of stage.props) p.draw(c)
+  drawPetals(false)
   c.fillStyle = 'rgba(255, 255, 255, 0.15)'   // contrast between fighters and background
   c.fillRect(-20, -20, canvas.width + 40, canvas.height + 40)
-  // draw the attacker on top so the sword is visible
+  // draw the attacker on top so the weapon is visible
   if (player.isAttacking) { enemy.draw(c); player.draw(c) } else { player.draw(c); enemy.draw(c) }
+  drawPetals(true)
   for (const s of game.sparks) {
     c.fillStyle = s.life > 10 ? '#fff7c2' : '#fb923c'
     c.fillRect(s.x, s.y, 4, 4)

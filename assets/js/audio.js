@@ -62,6 +62,16 @@ const Sound = (() => {
       noise({ dur: 0.16, vol: 0.45, f0: 5500, f1: 700, q: 2.5, attack: 0.02 })
       tone({ type: 'sine', f0: 900, f1: 300, dur: 0.12, vol: 0.06 })
     },
+    heavySwing() {          // iron club whoosh: lower and slower than a sword
+      if (!ready()) return
+      noise({ dur: 0.34, vol: 0.5, f0: 1600, f1: 260, q: 1.8, attack: 0.08 })
+      tone({ type: 'sine', f0: 260, f1: 90, dur: 0.3, vol: 0.12, attack: 0.05 })
+    },
+    smash() {               // club hits the ground
+      if (!ready()) return
+      tone({ type: 'sine', f0: 120, f1: 32, dur: 0.4, vol: 0.9 })
+      noise({ dur: 0.25, vol: 0.4, type: 'lowpass', f0: 900, f1: 200, q: 0.8 })
+    },
     hit() {                 // blade connects
       if (!ready()) return
       tone({ type: 'sine', f0: 190, f1: 45, dur: 0.22, vol: 0.9 })
@@ -133,38 +143,58 @@ const Sound = (() => {
     o.start(t); o.stop(t + 0.5)
   }
 
-  // 4-bar loop in the Japanese "In" scale (D Eb G A Bb), 16 steps per bar
+  // 4-bar loops in the Japanese "In" scale, 16 steps per bar
   const _ = 0
-  const MELODY = [
-    74,_,_,70, 69,_,67,_, 69,_,70,_, 69,_,_,_,
-    67,_,_,63, 62,_,63,_, 67,_,69,_, 70,_,69,_,
-    74,_,75,_, 74,_,70,_, 69,_,70,_, 74,_,_,_,
-    75,_,74,_, 70,_,69,_, 67,_,63,_, 62,_,_,_
+  const SONGS = [
+    { // stage 1 - forest road (D Eb G A Bb)
+      melody: [
+        74,_,_,70, 69,_,67,_, 69,_,70,_, 69,_,_,_,
+        67,_,_,63, 62,_,63,_, 67,_,69,_, 70,_,69,_,
+        74,_,75,_, 74,_,70,_, 69,_,70,_, 74,_,_,_,
+        75,_,74,_, 70,_,69,_, 67,_,63,_, 62,_,_,_
+      ],
+      roots: [38, 34, 36, 33],   // D, Bb, C, A
+      bass: [0, 3, 6, 8, 11, 14], octaveUp: [6, 14],
+      taiko: { 0: 0.75, 8: 0.75, 10: 0.45 },
+      bpm: 138
+    },
+    { // stage 2 - Kurayama temple, Onimaru's theme (A Bb D E F): slower, heavier drums
+      melody: [
+        69,_,_,_, 70,_,69,_, 65,_,64,_, 62,_,_,_,
+        64,_,65,_, 64,_,62,_, 58,_,57,_, _,_,_,_,
+        69,_,_,74, 70,_,69,_, 70,_,74,_, 76,_,_,_,
+        77,_,76,_, 74,_,70,_, 69,_,65,_, 64,_,_,_
+      ],
+      roots: [33, 34, 38, 40],   // A, Bb, D, E
+      bass: [0, 2, 8, 10, 12], octaveUp: [10],
+      taiko: { 0: 0.9, 3: 0.4, 6: 0.55, 8: 0.9, 11: 0.4, 12: 0.6, 14: 0.5 },
+      bpm: 118
+    }
   ]
-  const ROOTS = [38, 34, 36, 33]   // D, Bb, C, A
-  const BASS_STEPS = [0, 3, 6, 8, 11, 14]
-  const STEP = 60 / 138 / 4
+  let song = SONGS[0], STEP = 60 / song.bpm / 4
   let musicTimer = null, nextTime = 0, step = 0
 
   function schedule() {
     while (nextTime < ctx.currentTime + 0.12) {
       const when = nextTime - ctx.currentTime
       const s = step % 64, bar = Math.floor(s / 16), inBar = s % 16
-      const m = MELODY[s]
+      const m = song.melody[s]
       if (m) pluck(midi(m), when, STEP * 3.2, 0.2, musicBus)
-      if (BASS_STEPS.includes(inBar)) {
-        const r = ROOTS[bar] + (inBar === 6 || inBar === 14 ? 12 : 0)
+      if (song.bass.includes(inBar)) {
+        const r = song.roots[bar] + (song.octaveUp.includes(inBar) ? 12 : 0)
         tone({ type: 'triangle', f0: midi(r), dur: STEP * 1.8, vol: 0.5, when, dest: musicBus })
       }
-      if (inBar === 0 || inBar === 8 || inBar === 10) taiko(when, inBar === 10 ? 0.45 : 0.75, musicBus)
+      if (song.taiko[inBar]) taiko(when, song.taiko[inBar], musicBus)
       if (inBar % 4 === 2) noise({ dur: 0.05, vol: 0.12, type: 'highpass', f0: 7000, when, dest: musicBus })
       nextTime += STEP
       step++
     }
   }
 
-  function startMusic() {
+  function startMusic(track = 0) {
     if (!ctx || musicTimer) return
+    song = SONGS[track] || SONGS[0]
+    STEP = 60 / song.bpm / 4
     step = 0
     nextTime = ctx.currentTime + 0.05
     musicTimer = setInterval(schedule, 25)

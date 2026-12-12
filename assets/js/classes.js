@@ -51,9 +51,13 @@ const GROUND_Y = 330   // y position where a fighter stands on the ground
 const GRAVITY = 0.7
 
 class Fighter extends Sprite {
-  constructor({ name, position, imageSrc, scale = 1, framesMax = 1, offset, sprites, attackBox, baseFacing = 1, hitFrame }) {
+  constructor({ name, position, imageSrc, scale = 1, framesMax = 1, offset, sprites, attackBox, baseFacing = 1, startFacing = baseFacing, hitFrame, width = 50, stats = {} }) {
     super({ position, imageSrc, scale, framesMax, offset })
     this.name = name
+    this.width = width
+    this.startFacing = startFacing
+    // damage dealt per hit, walk speed, jump impulse, health pool, knockback resistance
+    this.stats = { damage: 20, speed: 5, jump: -20, maxHealth: 100, weight: 1, ...stats }
     this.startPosition = { ...position }
     this.velocity = { x: 0, y: 0 }
     this.sprites = sprites
@@ -78,18 +82,21 @@ class Fighter extends Sprite {
     this.position.y = this.startPosition.y
     this.velocity.x = 0
     this.velocity.y = 0
-    this.health = 100
+    this.health = this.stats.maxHealth
     this.dead = false
     this.isAttacking = false
     this.knockback = 0
     this.wasAirborne = false
-    this.facing = this.baseFacing
+    this.facing = this.startFacing
+    this.flipped = this.facing !== this.baseFacing
     this.image = this.sprites.idle.image
     this.framesMax = this.sprites.idle.framesMax
+    this.framesHold = this.sprites.idle.framesHold || 5
     this.framesCurrent = 0
     this.framesElapsed = 0
   }
 
+  get healthPct() { return (this.health / this.stats.maxHealth) * 100 }
   get onGround() { return this.position.y >= GROUND_Y }
   get center() { return this.position.x + this.width / 2 }
   is(name) { return this.image === this.sprites[name].image }
@@ -128,7 +135,7 @@ class Fighter extends Sprite {
 
   jump() {
     if (!this.onGround || this.busy) return false
-    this.velocity.y = -20
+    this.velocity.y = this.stats.jump
     return true
   }
 
@@ -141,9 +148,11 @@ class Fighter extends Sprite {
 
   takeHit(damage, fromDir) {
     this.health = Math.max(0, this.health - damage)
-    this.knockback = 7 * fromDir
+    this.knockback = (7 / this.stats.weight) * fromDir
+    // armored fighters keep swinging through hits during their wind-up
+    if (this.stats.armor && this.health > 0 && this.isAttacking && this.is('attack1') && this.framesCurrent < this.hitFrame) return
     this.isAttacking = false
-    if (this.health <= 0) this.switchSprite('death')
+    if (this.health <= 0) this.switchSprite('death', true)
     else this.switchSprite('takeHit', true)
   }
 
@@ -158,6 +167,7 @@ class Fighter extends Sprite {
     if (!s || this.image === s.image) return
     this.image = s.image
     this.framesMax = s.framesMax
+    this.framesHold = s.framesHold || 5
     this.framesCurrent = 0
     this.framesElapsed = 0
   }
