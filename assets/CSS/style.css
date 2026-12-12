@@ -156,6 +156,9 @@ button.icon.muted { opacity: .55; }
   z-index: 4;
 }
 #banner.pop { animation: pop .7s ease-out both; }
+#banner.title { font-size: 3.6cqw; letter-spacing: .3cqw; }
+#banner.title.pop { animation-duration: 1.4s; }
+.overlay button .sub { display: block; margin-top: .6cqw; font-size: .8em; opacity: .75; }
 @keyframes pop {
   0%   { transform: scale(2.2); opacity: 0; }
   25%  { transform: scale(1);   opacity: 1; }
