@@ -62,7 +62,10 @@
   * Gamepads: d-pad/stick to move, A to jump, X/B/RB to attack, Start to pause.
 
   ## Screenshot
-  ![Screenshot](./assets/images/gameplay_2.gif)
+  ![Mack faces Onimaru at Kurayama Temple (stage 2)](./assets/images/gameplay_temple.png)
+  <br>
+  <br>
+  ![Stage 1 gameplay on the forest road](./assets/images/gameplay_2.gif)
   <br>
   <br>
   ![Screenshot](./assets/images/tie2.jpg)
