@@ -18,16 +18,20 @@ class CpuController {
 
   // returns { dir, jump, attack } for this frame
   step() {
-    const out = { dir: this.move, jump: false, attack: false }
+    const out = { dir: this.move, jump: false, attack: false, special: false }
     if (--this.timer > 0) return out
     const { self: me, opp, cfg } = this
-    this.timer = cfg.react + Math.floor(Math.random() * cfg.react)
+    const react = me.enraged ? Math.ceil(cfg.react * 0.7) : cfg.react   // a raging boss thinks faster
+    this.timer = react + Math.floor(Math.random() * react)
 
     const dx = opp.center - me.center
     const toward = Math.sign(dx) || -1
     const dist = Math.abs(dx)
     const inRange = rectangularCollision({ rectangle1: me, rectangle2: opp })
     const threatened = opp.isAttacking && dist < 260
+    // specials: more likely against an airborne opponent (anti-air) or from range (fire breath)
+    const specialChance = !me.specialReady || !me.reaches(opp, 'attack2') ? 0
+      : (opp.onGround ? (inRange ? 0.3 : 0.55) : 0.8) * cfg.aggression
 
     if (opp.dead || opp.health <= 0) { this.move = 0; out.dir = 0; return out }
 
@@ -35,7 +39,10 @@ class CpuController {
       // get out of the way: jump over or back off
       if (Math.random() < 0.5) out.jump = true
       this.move = -toward
-      this.timer = Math.ceil(cfg.react / 2) + 4
+      this.timer = Math.ceil(react / 2) + 4
+    } else if (Math.random() < specialChance) {
+      this.move = 0
+      out.special = true
     } else if (inRange && Math.random() < cfg.aggression) {
       this.move = 0
       out.attack = true

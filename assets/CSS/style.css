@@ -100,6 +100,22 @@ body {
 .bar.p1 .fill { right: 0; background: var(--p1); }
 .bar.p2 .fill { left: 0; background: var(--p2); }
 
+/* special-move meter under each health bar: fills as it recharges, glows gold when ready */
+.spbar {
+  position: relative;
+  width: 38%;
+  height: 1cqw;
+  background: rgba(0, 0, 0, .6);
+  border: .25cqw solid #7c6a46;
+  overflow: hidden;
+}
+.spfill { position: absolute; top: 0; bottom: 0; width: 0; background: #b45309; }
+.bar.p1 .spfill { right: 0; }
+.bar.p2 .spfill { left: 0; }
+.spbar.ready { border-color: #fde68a; box-shadow: 0 0 .8cqw rgba(251, 191, 36, .8); }
+.spbar.ready .spfill { background: #fbbf24; }
+.spbar.locked { opacity: .35; }
+
 #timer {
   flex-shrink: 0;
   width: 9cqw;
@@ -261,6 +277,8 @@ kbd {
 .pad { display: grid; gap: 1.2cqw; pointer-events: none; }
 .pad.row { grid-auto-flow: column; }
 .pad.grid2 { grid-template-columns: repeat(2, auto); }
+.pad.grid3 { grid-template-columns: repeat(3, auto); }
+.tgap { display: block; }
 
 .tbtn {
   pointer-events: auto;
@@ -279,6 +297,18 @@ kbd {
 }
 .tbtn.atk { background: rgba(185, 28, 28, .5); border-color: #fca5a5; }
 .tbtn.down { background: rgba(255, 255, 255, .45); transform: scale(.93); }
+/* special button: a dark sweep shows the cooldown (--cd: 1 just used, 0 ready) */
+.tbtn.sp {
+  font-family: system-ui, sans-serif;
+  font-weight: 700;
+  border-color: #fcd34d;
+  background: conic-gradient(rgba(0, 0, 0, .62) calc(var(--cd, 0) * 360deg), rgba(180, 110, 20, .55) 0);
+}
+.tbtn.sp.ready { box-shadow: 0 0 12px rgba(251, 191, 36, .85); }
+.tbtn.sp.locked { opacity: .35; }
+.tbtn.sp.down { background: rgba(255, 220, 120, .6); }
+/* 1 player: the special sits above attack, a little smaller */
+.pad.actions .tbtn.sp { width: clamp(42px, 7cqw, 76px); height: clamp(42px, 7cqw, 76px); justify-self: center; align-self: end; }
 .pad.p1 .tbtn { border-color: var(--p1); }
 .pad.p2 .tbtn { border-color: var(--p2); }
 .pad.small .tbtn { width: clamp(44px, 7cqw, 76px); height: clamp(44px, 7cqw, 76px); }
@@ -295,5 +325,8 @@ kbd {
   }
   .tbtn { width: 18vw; height: 18vw; font-size: 5vw; }
   .pad.small .tbtn { width: 14vw; height: 14vw; }
+  .pad.actions .tbtn.sp { width: 15vw; height: 15vw; }
+  .pad.grid3.small { gap: 2.5vw; }
+  .pad.grid3.small .tbtn { width: 12vw; height: 12vw; font-size: 4vw; }
   .pad { gap: 3vw; }
 }

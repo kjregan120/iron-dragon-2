@@ -7,7 +7,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="mobile-web-app-capable" content="yes" />
   <title>Iron Dragon</title>
-  <meta name="claude:search" content="A pixel-art samurai fighting game in the style of classic arcade fighters. Fight through two stages, from a misty forest road to a moonlit mountain temple guarded by an oni-masked warrior monk, against a CPU opponent at three difficulty levels, or two players on one keyboard, touch screen or gamepads. Includes sound effects, music and on-screen touch controls." />
+  <meta name="claude:search" content="A pixel-art samurai fighting game in the style of classic arcade fighters. Fight through three stages, from a misty forest road and a moonlit mountain temple guarded by an oni-masked warrior monk to the Iron Dragon's fortress forge, where an armored warlord turns to fire breath when wounded. Each fighter has a special move, against a CPU opponent at three difficulty levels, or two players on one keyboard, touch screen or gamepads. Includes sound effects, music and on-screen touch controls." />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet" />
@@ -32,11 +32,13 @@
         <div class="bar p1">
           <span class="name">MACK</span>
           <div class="track"><div id="playerHealth" class="fill"></div></div>
+          <div class="spbar" title="Special move"><div id="p1Special" class="spfill"></div></div>
         </div>
         <div id="timer">60</div>
         <div class="bar p2">
           <span class="name" id="p2name">KENJI</span>
           <div class="track"><div id="enemyHealth" class="fill"></div></div>
+          <div class="spbar" title="Special move"><div id="p2Special" class="spfill"></div></div>
         </div>
       </div>
 
@@ -79,6 +81,7 @@
         <div class="buttons">
           <button data-action="stage0">Forest Road<span class="sub">vs Kenji</span></button>
           <button data-action="stage1">Kurayama Temple<span class="sub">vs Onimaru, the oni monk</span></button>
+          <button data-action="stage2">Kurogane Forge<span class="sub">vs Tetsuryu, the Iron Dragon</span></button>
           <button data-action="back" class="ghost">Back</button>
         </div>
       </section>
@@ -91,17 +94,19 @@
             <p><kbd>A</kbd> <kbd>D</kbd> move</p>
             <p><kbd>W</kbd> jump</p>
             <p><kbd>Space</kbd> attack</p>
+            <p><kbd>E</kbd> special</p>
           </div>
           <div>
             <h3 class="c2">P2 &middot; Rival</h3>
             <p><kbd>&larr;</kbd> <kbd>&rarr;</kbd> move</p>
             <p><kbd>&uarr;</kbd> jump</p>
             <p><kbd>&darr;</kbd> attack</p>
+            <p><kbd>R-Shift</kbd> or <kbd>/</kbd> special</p>
           </div>
         </div>
-        <p class="small">1 Player: either key set controls Mack. Touch screens get on-screen buttons. Gamepads work too.
+        <p class="small">1 Player: either key set controls Mack. Touch screens get on-screen buttons. Gamepads work too (Y = special).
           <kbd>Esc</kbd> pause &middot; <kbd>M</kbd> sound &middot; <kbd>N</kbd> music</p>
-        <p class="small">Knock out your rival or have more health when the clock hits zero.</p>
+        <p class="small">Specials hit hard, then recharge (gold bar). Win by K.O. or with more health at time up.</p>
         <div class="buttons"><button data-action="back">Back</button></div>
       </section>
 

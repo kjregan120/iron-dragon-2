@@ -1,12 +1,13 @@
 // ============ Input: keyboard, touch and gamepad, merged per player ============
 const Input = (() => {
-  const makeState = () => ({ left: false, right: false, lastDir: 0, jumpQueued: false, attackQueued: false, sources: {} })
+  const makeState = () => ({ left: false, right: false, lastDir: 0, jumpQueued: false, attackQueued: false, specialQueued: false, sources: {} })
   const players = { p1: makeState(), p2: makeState() }
   let mode = 'two'           // 'one' (vs CPU) or 'two'
   let onPause = () => {}
   let onToggleSfx = () => {}
   let onToggleMusic = () => {}
   let touchUsed = false
+  let specials = { p1: true, p2: true }   // which players' fighters have a special move
 
   // A "source" (a key, a touch button, a gamepad) holds a direction until released.
   function setHeld(pid, src, action, down) {
@@ -21,6 +22,7 @@ const Input = (() => {
   function trigger(pid, action) {
     if (action === 'jump') players[pid].jumpQueued = true
     if (action === 'attack') players[pid].attackQueued = true
+    if (action === 'special') players[pid].specialQueued = true
   }
   function press(pid, src, action, down) {
     if (action === 'left' || action === 'right') setHeld(pid, src, action, down)
@@ -37,8 +39,8 @@ const Input = (() => {
   }
   function consume(pid) {
     const p = players[pid]
-    const r = { jump: p.jumpQueued, attack: p.attackQueued }
-    p.jumpQueued = p.attackQueued = false
+    const r = { jump: p.jumpQueued, attack: p.attackQueued, special: p.specialQueued }
+    p.jumpQueued = p.attackQueued = p.specialQueued = false
     return r
   }
   function clear() {
@@ -47,8 +49,9 @@ const Input = (() => {
 
   // ---------- Keyboard ----------
   const KEYMAP = {
-    KeyA: ['p1', 'left'], KeyD: ['p1', 'right'], KeyW: ['p1', 'jump'], Space: ['p1', 'attack'], KeyS: ['p1', 'attack'],
-    ArrowLeft: ['p2', 'left'], ArrowRight: ['p2', 'right'], ArrowUp: ['p2', 'jump'], ArrowDown: ['p2', 'attack']
+    KeyA: ['p1', 'left'], KeyD: ['p1', 'right'], KeyW: ['p1', 'jump'], Space: ['p1', 'attack'], KeyS: ['p1', 'attack'], KeyE: ['p1', 'special'],
+    ArrowLeft: ['p2', 'left'], ArrowRight: ['p2', 'right'], ArrowUp: ['p2', 'jump'], ArrowDown: ['p2', 'attack'],
+    ShiftRight: ['p2', 'special'], Slash: ['p2', 'special']
   }
   function mapKey(code) {
     const m = KEYMAP[code]
@@ -76,15 +79,17 @@ const Input = (() => {
 
   // ---------- Touch buttons ----------
   const touchEl = document.getElementById('touch')
-  const LABEL = { left: '◀', right: '▶', jump: '▲', attack: '⚔' }
+  const LABEL = { left: '◀', right: '▶', jump: '▲', attack: '⚔', special: '龍' }
+  const specialBtns = { p1: null, p2: null }
 
   function button(pid, action, extra = '') {
     const b = document.createElement('button')
-    b.className = 'tbtn ' + (action === 'attack' ? 'atk ' : '') + extra
+    b.className = 'tbtn ' + (action === 'attack' ? 'atk ' : action === 'special' ? 'sp ' : '') + extra
     b.textContent = LABEL[action]
+    if (action === 'special') { specialBtns[pid] = b; b.classList.toggle('hidden', !specials[pid]) }
     b.setAttribute('aria-label', `${pid} ${action}`)
     const src = `touch:${pid}:${action}`
-    const down = e => { e.preventDefault(); b.classList.add('down'); press(pid, src, action, true); if (navigator.vibrate && action === 'attack') navigator.vibrate(12) }
+    const down = e => { e.preventDefault(); b.classList.add('down'); press(pid, src, action, true); if (navigator.vibrate && action !== 'left' && action !== 'right') navigator.vibrate(action === 'special' ? 20 : 12) }
     const up = e => { e.preventDefault(); b.classList.remove('down'); press(pid, src, action, false) }
     b.addEventListener('pointerdown', down)
     b.addEventListener('pointerup', up)
@@ -100,16 +105,33 @@ const Input = (() => {
     return d
   }
 
+  const gap = () => { const d = document.createElement('span'); d.className = 'tgap'; return d }
+
   function buildTouch() {
     touchEl.innerHTML = ''
     if (mode === 'one') {
       touchEl.appendChild(pad('row', [button('p1', 'left'), button('p1', 'right')]))
-      touchEl.appendChild(pad('row', [button('p1', 'jump'), button('p1', 'attack')]))
+      // action cluster: special sits above attack, in reach of the same thumb
+      touchEl.appendChild(pad('grid2 actions', [gap(), button('p1', 'special'), button('p1', 'jump'), button('p1', 'attack')]))
     } else {
       // two players sharing one screen: each gets a compact cluster on their side
-      touchEl.appendChild(pad('grid2 small p1', [button('p1', 'jump'), button('p1', 'attack'), button('p1', 'left'), button('p1', 'right')]))
-      touchEl.appendChild(pad('grid2 small p2', [button('p2', 'attack'), button('p2', 'jump'), button('p2', 'left'), button('p2', 'right')]))
+      touchEl.appendChild(pad('grid3 small p1', [button('p1', 'jump'), button('p1', 'attack'), button('p1', 'special'), button('p1', 'left'), button('p1', 'right'), gap()]))
+      touchEl.appendChild(pad('grid3 small p2', [button('p2', 'special'), button('p2', 'attack'), button('p2', 'jump'), gap(), button('p2', 'left'), button('p2', 'right')]))
     }
+  }
+
+  // show the special button only for fighters that have a special move
+  function setSpecials(s) {
+    specials = { ...specials, ...s }
+    for (const pid in specialBtns) if (specialBtns[pid]) specialBtns[pid].classList.toggle('hidden', !specials[pid])
+  }
+  // charge: 0 = ready, 1 = just used. locked: not available yet (the boss before phase 2)
+  function setSpecialCharge(pid, charge, locked = false) {
+    const b = specialBtns[pid]
+    if (!b) return
+    b.style.setProperty('--cd', charge)
+    b.classList.toggle('ready', charge === 0)
+    b.classList.toggle('locked', !!locked)
   }
 
   const isTouchDevice = () => touchUsed || window.matchMedia('(pointer: coarse)').matches
@@ -131,10 +153,11 @@ const Input = (() => {
         left: ax < -0.4 || btn(14),
         right: ax > 0.4 || btn(15),
         jump: btn(0) || btn(12),
-        attack: btn(2) || btn(1) || btn(5)
+        attack: btn(2) || btn(1) || btn(5),
+        special: btn(3) || btn(4)
       }
       const prev = padPrev[i]
-      for (const a of ['left', 'right', 'jump', 'attack']) {
+      for (const a of ['left', 'right', 'jump', 'attack', 'special']) {
         if (state[a] !== !!prev[a]) press(pid, `pad${i}:${a}`, a, state[a])
       }
       if (btn(9) && !prev.start) onPause()
@@ -144,7 +167,7 @@ const Input = (() => {
   }
 
   return {
-    dir, consume, clear, press, pollGamepads, showTouch, isTouchDevice,
+    dir, consume, clear, press, pollGamepads, showTouch, isTouchDevice, setSpecials, setSpecialCharge,
     setMode(m) { mode = m; clear(); buildTouch() },
     onPause(fn) { onPause = fn },
     onToggleSfx(fn) { onToggleSfx = fn },
