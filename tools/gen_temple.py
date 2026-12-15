@@ -1,7 +1,7 @@
 """Generates the stage 2 scenery: Kurayama Temple, a mountain shrine at night.
 
 Run from the repo root:  python tools/gen_temple.py
-Writes assets/images/temple/background.png (1024x576) and assets/images/temple/lantern.png
+Writes assets/images/temple/background_wide.png (1504x576: the 1024-wide arena plus 240 px of scenery each side) and assets/images/temple/lantern.png
 (6-frame stone lantern with a flickering flame).
 
 The scene is painted at half resolution (512x288) with ordered dithering, then scaled 2x,
@@ -13,6 +13,10 @@ import numpy as np
 from PIL import Image, ImageDraw
 
 W, H = 512, 288
+# Extra scenery on each side (half-res px) so the stage can fill wide screens: the scene is
+# painted in the same coordinates as before (0..W is the arena) on a canvas OX wider each side.
+OX = 120
+WF = W + 2 * OX
 GROUND = 241
 OUT = os.path.join('assets', 'images', 'temple')
 rng = np.random.default_rng(7)
@@ -26,28 +30,43 @@ def hexc(h):
 
 
 class FillDraw:
-    """ImageDraw wrapper whose shapes default to filled white (masks)"""
+    """ImageDraw wrapper whose shapes default to filled white (masks). Coordinates are scene
+    coordinates; they are shifted by OX into the wider canvas."""
     def __init__(self, img):
         self.d = ImageDraw.Draw(img)
 
     def __getattr__(self, name):
         fn = getattr(self.d, name)
 
-        def call(*args, **kw):
+        def call(xy, *args, **kw):
             kw.setdefault('fill', 255)
-            return fn(*args, **kw)
+            return fn(shift_xy(xy), *args, **kw)
         return call
+
+
+def shift_xy(a):
+    """move x coordinates (every even entry of a flat list, or the x of each point) by OX"""
+    if isinstance(a, (list, tuple)):
+        if a and all(isinstance(v, (int, float, np.integer, np.floating)) for v in a):
+            return type(a)(v + OX if i % 2 == 0 else v for i, v in enumerate(a))
+        return type(a)(shift_xy(v) for v in a)
+    return a
 
 
 class Canvas:
     def __init__(self):
-        self.a = np.zeros((H, W, 3), dtype=float)
-        ys, xs = np.mgrid[0:H, 0:W]
-        self.ys, self.xs = ys, xs
+        self.a = np.zeros((H, WF, 3), dtype=float)
+        ys, xs = np.mgrid[0:H, 0:WF]
+        self.ys, self.xs = ys, xs - OX   # scene x (negative in the left margin)
+        self.col = xs                    # canvas column, for indexing per-column arrays
         self.th = BAYER[ys % 4, xs % 4]
 
+    def px(self, y, x, color):
+        if -OX <= x < W + OX:
+            self.a[y, x + OX] = color
+
     def mask_from(self, draw_fn):
-        m = Image.new('L', (W, H), 0)
+        m = Image.new('L', (WF, H), 0)
         draw_fn(FillDraw(m))
         return np.array(m) > 0
 
@@ -80,10 +99,10 @@ cv = Canvas()
 # ---------------------------------------------------------------- sky
 cv.gradient(0, 230, ['#1f1a33', '#2a2442', '#3a3156', '#4d416c', '#615283', '#76669a'])
 # stars
-for _ in range(90):
-    x, y = rng.integers(0, W), rng.integers(0, 130)
+for _ in range(130):
+    x, y = rng.integers(-OX, W + OX), rng.integers(0, 130)
     b = rng.choice(['#8f86b8', '#b6b0d8', '#e6e2f6'], p=[0.55, 0.3, 0.15])
-    cv.a[y, x] = hexc(b)
+    cv.px(y, x, hexc(b))
 
 # moon with a dithered halo
 MX, MY, MR = 256, 74, 30
@@ -103,30 +122,30 @@ for y0, x0, x1 in ((80, 196, 330), (84, 212, 300), (60, 300, 380), (64, 310, 352
 # ---------------------------------------------------------------- mountains
 def ridge(base, amp, seed, rough):
     r = np.random.default_rng(seed)
-    xs = np.arange(W)
-    y = np.full(W, float(base))
+    xs = np.arange(WF) - OX
+    y = np.full(WF, float(base))
     for k, f in enumerate((1 / 170, 1 / 83, 1 / 37, 1 / 15)):
         y -= amp * (0.55 ** k) * np.sin(xs * f * 2 * math.pi + r.uniform(0, 6.28))
-    y += r.normal(0, rough, W).cumsum() * 0.0
-    jag = r.integers(-1, 2, W).cumsum()
+    y += r.normal(0, rough, WF).cumsum() * 0.0
+    jag = r.integers(-1, 2, WF).cumsum()
     jag = jag - np.convolve(jag, np.ones(9) / 9, mode='same')
     return y + jag * rough
 
 
 far = ridge(150, 26, 1, 1.0)
-cv.fill(cv.ys > far[cv.xs], '#5a4f7e')
+cv.fill(cv.ys > far[cv.col], '#5a4f7e')
 # snow on the far peaks
-cv.fill((cv.ys > far[cv.xs]) & (cv.ys < far[cv.xs] + 5) & (far[cv.xs] < 140), '#8d84b0')
+cv.fill((cv.ys > far[cv.col]) & (cv.ys < far[cv.col] + 5) & (far[cv.col] < 140), '#8d84b0')
 mid = ridge(178, 18, 2, 1.0)
-cv.fill(cv.ys > mid[cv.xs], '#463d66')
-cv.fill((cv.ys > mid[cv.xs]) & (cv.ys < mid[cv.xs] + 2), '#5d5383')
+cv.fill(cv.ys > mid[cv.col], '#463d66')
+cv.fill((cv.ys > mid[cv.col]) & (cv.ys < mid[cv.col] + 2), '#5d5383')
 # cedar forest line on the near slope
-cedar = np.full(W, 205.0)
-for x0 in range(-6, W + 6, 5):
+cedar = np.full(WF, 205.0)
+for x0 in range(-OX - 6, W + OX + 6, 5):
     h = rng.uniform(10, 22)
-    for x in range(max(0, x0 - 4), min(W, x0 + 5)):
-        cedar[x] = min(cedar[x], 205 - h + abs(x - x0) * h / 4.5)
-cv.fill(cv.ys > cedar[cv.xs], '#352d50')
+    for x in range(max(-OX, x0 - 4), min(W + OX, x0 + 5)):
+        cedar[x + OX] = min(cedar[x + OX], 205 - h + abs(x - x0) * h / 4.5)
+cv.fill(cv.ys > cedar[cv.col], '#352d50')
 # mist bands
 fog = (cv.ys > 170) & (cv.ys < 215)
 cv.blend(fog, '#8f8bc0', np.clip(1 - np.abs(cv.ys - 196) / 22, 0, 1) * 0.6)
@@ -166,7 +185,7 @@ pagoda(108, 222)
 
 # ---------------------------------------------------------------- temple hall (right)
 def hall():
-    x0, x1, base = 352, 530, 228
+    x0, x1, base = 352, 640, 228   # runs off the right edge of the widest screens
     top = 186
     # building body
     cv.fill(cv.mask_from(lambda d: d.rectangle([x0, top, x1, base])), '#2c2338')
@@ -196,7 +215,7 @@ def hall():
     # ridge ornament
     cv.fill(cv.mask_from(lambda d: d.polygon([(x0 + 48, top - 46), (x0 + 52, top - 56), (x0 + 58, top - 46)])), '#231c33')
     # warm light spilling on the veranda
-    spill = (cv.ys > base - 3) & (cv.ys < base + 12) & (cv.xs > x0) & (cv.xs < W)
+    spill = (cv.ys > base - 3) & (cv.ys < base + 12) & (cv.xs > x0) & (cv.xs < W + OX)
     cv.blend(spill, '#7a5a5a', np.clip(1 - (cv.ys - base) / 12, 0, 1) * 0.5)
 
 
@@ -248,6 +267,7 @@ def fence(x0, x1, base):
 
 fence(150, 196, 233)
 fence(316, 348, 233)
+fence(-112, -36, 233)
 torii(256, 233)
 
 
@@ -292,8 +312,8 @@ for y in range(230, GROUND - 1, 3):                                   # rake lin
     cv.fill((cv.ys == y) & ((cv.xs + y * 3) % 11 < 8), '#8b84a6')
 # stone curb (fighters stand on its top edge)
 cv.fill((cv.ys >= GROUND - 1) & (cv.ys < GROUND + 7), '#3c3448')
-x = 0
-while x < W:
+x = -OX
+while x < W + OX:
     w = int(rng.integers(9, 18))
     cv.fill(cv.mask_from(lambda d: d.rounded_rectangle([x + 1, GROUND - 1, x + w - 1, GROUND + 5], radius=2)), '#9f97b2')
     cv.fill(cv.mask_from(lambda d: d.line([(x + 2, GROUND - 1), (x + w - 3, GROUND - 1)])), '#c4bed2')
@@ -301,20 +321,20 @@ while x < W:
     x += w
 # packed earth
 cv.gradient(GROUND + 7, H, ['#2e2232', '#251b29', '#1b1420'])
-for _ in range(260):
-    x, y = rng.integers(0, W), rng.integers(GROUND + 9, H)
-    cv.a[y, x] = hexc(rng.choice(['#3a2c3e', '#16101a', '#433446']))
+for _ in range(380):
+    x, y = rng.integers(-OX, W + OX), rng.integers(GROUND + 9, H)
+    cv.px(y, x, hexc(rng.choice(['#3a2c3e', '#16101a', '#433446'])))
 # fallen petals on the gravel
 for _ in range(70):
     x, y = rng.integers(0, 260), rng.integers(229, GROUND - 1)
     if rng.random() < 0.8 - x / 400:
-        cv.a[y, x] = hexc(rng.choice(['#e2a6cf', '#c27aab', '#f4cde4']))
+        cv.px(y, x, hexc(rng.choice(['#e2a6cf', '#c27aab', '#f4cde4'])))
 
 
 # ---------------------------------------------------------------- write out
 os.makedirs(OUT, exist_ok=True)
 img = Image.fromarray(np.clip(cv.a, 0, 255).astype(np.uint8), 'RGB')
-img.resize((W * 2, H * 2), Image.NEAREST).save(os.path.join(OUT, 'background.png'))
+img.resize((WF * 2, H * 2), Image.NEAREST).save(os.path.join(OUT, 'background_wide.png'))
 
 
 # ---------------------------------------------------------------- stone lantern (toro), 6 frames
