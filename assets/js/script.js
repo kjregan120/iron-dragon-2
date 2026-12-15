@@ -1,7 +1,13 @@
 // ============ Iron Dragon — main game ============
 const canvas = document.getElementById('canvas')
 const c = canvas.getContext('2d')
-canvas.width = 1024
+// The arena is always 1024 x 576. On screens wider than 16:9 the canvas grows sideways and the
+// stage scenery fills the margins (up to MAX_SIDE each side), so the game fills the screen while
+// the fight itself is the same size everywhere. Game logic uses arena coordinates (0..ARENA_W).
+const ARENA_W = 1024
+const MAX_SIDE = 240
+let SIDE = 0   // scenery currently shown on each side of the arena, in canvas px
+canvas.width = ARENA_W
 canvas.height = 576
 c.imageSmoothingEnabled = false
 
@@ -150,18 +156,18 @@ const brazier = x => new Sprite({
 const STAGES = [
   {
     name: 'Forest Road', rival: enemy, music: 0, petals: false,
-    background: new Sprite({ position: { x: 0, y: 0 }, imageSrc: './assets/images/background.png' }),
+    background: new Sprite({ position: { x: -MAX_SIDE, y: 0 }, imageSrc: './assets/images/background_wide.png' }),
     props: [new Sprite({ position: { x: 600, y: 128 }, imageSrc: './assets/images/shop.png', scale: 2.75, framesMax: 6 })]
   },
   {
     name: 'Kurayama Temple', rival: onimaru, music: 1, petals: true,
-    background: new Sprite({ position: { x: 0, y: 0 }, imageSrc: './assets/images/temple/background.png' }),
+    background: new Sprite({ position: { x: -MAX_SIDE, y: 0 }, imageSrc: './assets/images/temple/background_wide.png' }),
     props: [lantern(300), lantern(640)]
   },
   {
     name: 'Kurogane Forge', rival: tetsuryu, music: 2, embers: true, time: 80,
     outro: 'The Iron Dragon has fallen. His forge, and his name, are yours.',
-    background: new Sprite({ position: { x: 0, y: 0 }, imageSrc: './assets/images/forge/background.png' }),
+    background: new Sprite({ position: { x: -MAX_SIDE, y: 0 }, imageSrc: './assets/images/forge/background_wide.png' }),
     props: [
       brazier(250), brazier(700),
       new Sprite({ position: { x: 872, y: 392 }, imageSrc: './assets/images/forge/furnace.png', scale: 2, framesMax: 6, framesHold: 7 })
@@ -182,8 +188,8 @@ function setStage(i) {
   enemy = stage.rival
   cpu.self = enemy
   enemy.reset()
-  game.petals = stage.petals ? makePetals(46) : []
-  game.embers = stage.embers ? makeEmbers(40) : []
+  game.petals = stage.petals ? makePetals(62) : []
+  game.embers = stage.embers ? makeEmbers(54) : []
 }
 
 // ---------- Game state ----------
@@ -388,8 +394,8 @@ function separate() {
   if (overlapX > 0 && verticalOverlap && !player.dead && !enemy.dead) {
     const push = overlapX / 2
     const s = Math.sign(player.center - enemy.center) || -1
-    player.position.x = clamp(player.position.x + push * s, 10, canvas.width - player.width - 10)
-    enemy.position.x = clamp(enemy.position.x - push * s, 10, canvas.width - enemy.width - 10)
+    player.position.x = clamp(player.position.x + push * s, 10, ARENA_W - player.width - 10)
+    enemy.position.x = clamp(enemy.position.x - push * s, 10, ARENA_W - enemy.width - 10)
   }
 }
 
@@ -405,7 +411,7 @@ function makeEmbers(n) {
 }
 function respawnEmber(e, anywhere = false) {
   const fromForge = Math.random() < 0.45
-  e.x = fromForge ? rand(840, 960) : rand(0, canvas.width)
+  e.x = fromForge ? rand(840, 960) : rand(-MAX_SIDE, ARENA_W + MAX_SIDE)
   e.y = anywhere ? rand(80, GROUND_LINE) : fromForge ? rand(380, 440) : rand(GROUND_LINE - 30, GROUND_LINE + 10)
   e.vx = rand(-0.6, 0.15); e.vy = rand(-1.3, -0.45)
   e.ph = rand(0, Math.PI * 2)
@@ -417,7 +423,7 @@ function updateEmbers() {
     e.ph += 0.12
     e.x += e.vx + Math.sin(e.ph) * 0.4
     e.y += e.vy
-    if (e.y < e.top || e.x < -10) respawnEmber(e)
+    if (e.y < e.top || e.x < -MAX_SIDE - 10) respawnEmber(e)
   }
   for (const a of game.aura) { a.x += a.vx; a.y += a.vy; a.vy *= 0.98; a.life-- }
   game.aura = game.aura.filter(a => a.life > 0)
@@ -448,7 +454,7 @@ function makePetals(n) {
 }
 function respawnPetal(p, anywhere = false) {
   const fromTree = Math.random() < 0.6
-  p.x = anywhere ? rand(0, canvas.width) : fromTree ? rand(0, 240) : rand(-60, canvas.width * 0.7)
+  p.x = anywhere ? rand(-MAX_SIDE, ARENA_W + MAX_SIDE) : fromTree ? rand(-80, 240) : rand(-MAX_SIDE - 60, ARENA_W * 0.7)
   p.y = anywhere ? rand(0, GROUND_LINE) : fromTree ? rand(60, 240) : rand(-30, -5)
   p.vx = rand(0.5, 1.4); p.vy = rand(0.45, 1.0)
   p.ph = rand(0, Math.PI * 2); p.spin = rand(0.04, 0.09)
@@ -460,7 +466,7 @@ function updatePetals() {
     p.ph += p.spin
     p.x += p.vx + Math.sin(p.ph) * 0.7
     p.y += p.vy + Math.cos(p.ph * 0.7) * 0.25
-    if (p.y > GROUND_LINE + 4 || p.x > canvas.width + 10) respawnPetal(p)
+    if (p.y > GROUND_LINE + 4 || p.x > ARENA_W + MAX_SIDE + 10) respawnPetal(p)
   }
 }
 function drawPetals(front) {
@@ -519,7 +525,7 @@ function update() {
 
   if (game.state === 'menu') {
     // idle attract-mode animation behind the menu
-    player.step(canvas.width); enemy.step(canvas.width)
+    player.step(ARENA_W); enemy.step(ARENA_W)
     player.switchSprite('idle'); enemy.switchSprite('idle')
     return
   }
@@ -565,8 +571,8 @@ function update() {
   controlFighter(enemy, player, fighting ? p2Dir : 0, p2Actions)
 
   const p1Air = !player.onGround, p2Air = !enemy.onGround
-  player.step(canvas.width)
-  enemy.step(canvas.width)
+  player.step(ARENA_W)
+  enemy.step(ARENA_W)
   if (p1Air && player.onGround) Sound.sfx.land()
   if (p2Air && enemy.onGround) Sound.sfx.land()
   separate()
@@ -592,14 +598,16 @@ function update() {
 function render() {
   c.save()
   if (game.shake > 0) c.translate(rand(-1, 1) * game.shake * 0.6, rand(-1, 1) * game.shake * 0.4)
+  c.translate(SIDE, 0)   // arena coordinates from here on
+  const fullX = -SIDE - 20, fullW = canvas.width + 40
   c.fillStyle = '#000'
-  c.fillRect(-20, -20, canvas.width + 40, canvas.height + 40)
+  c.fillRect(fullX, -20, fullW, canvas.height + 40)
   stage.background.draw(c)
   for (const p of stage.props) p.draw(c)
   drawPetals(false)
   drawEmbers(false)
   c.fillStyle = 'rgba(255, 255, 255, 0.15)'   // contrast between fighters and background
-  c.fillRect(-20, -20, canvas.width + 40, canvas.height + 40)
+  c.fillRect(fullX, -20, fullW, canvas.height + 40)
   // draw the attacker on top so the weapon is visible
   if (player.attacking && !enemy.attacking) { enemy.draw(c); player.draw(c) } else { player.draw(c); enemy.draw(c) }
   drawAura()
@@ -611,6 +619,29 @@ function render() {
   }
   c.restore()
 }
+
+// ---------- Fill wide screens ----------
+// #game stays the 16:9 arena box (HUD and menus are laid out on it). The canvas reaches past it
+// on both sides, up to MAX_SIDE of scenery, and --side tells the CSS how far (in CSS px).
+function fitScreen() {
+  const box = document.getElementById('game').getBoundingClientRect()
+  if (!box.width) return
+  const viewW = document.documentElement.clientWidth
+  const perCss = ARENA_W / box.width                      // canvas px per CSS px
+  const side = Math.max(0, Math.min(MAX_SIDE, Math.floor(((viewW - box.width) / 2) * perCss)))
+  if (side !== SIDE || canvas.width !== ARENA_W + 2 * side) {
+    SIDE = side
+    canvas.width = ARENA_W + 2 * side    // resizing clears the context's settings
+    c.imageSmoothingEnabled = false
+  }
+  const sideCss = SIDE / perCss
+  document.documentElement.style.setProperty('--side', sideCss.toFixed(2) + 'px')
+  document.body.classList.toggle('wide', SIDE > 0)
+}
+new ResizeObserver(fitScreen).observe(document.getElementById('game'))
+window.addEventListener('resize', fitScreen)
+window.addEventListener('orientationchange', () => setTimeout(fitScreen, 250))
+fitScreen()
 
 // ---------- Mobile niceties ----------
 function updateRotateHint() {

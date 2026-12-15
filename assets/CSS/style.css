@@ -51,13 +51,20 @@ body {
   border-radius: 6px;
 }
 
+/* The canvas covers the arena plus --side of scenery each side (set by fitScreen in script.js) */
 #canvas {
   display: block;
-  width: 100%;
+  position: absolute;
+  top: 0;
+  left: calc(-1 * var(--side, 0px));
+  width: calc(100% + 2 * var(--side, 0px));
   height: 100%;
   image-rendering: pixelated;
   image-rendering: crisp-edges;
 }
+
+/* wide screens: the scenery runs to the screen edges, so drop the arena's frame */
+body.wide #game { overflow: visible; box-shadow: none; border-radius: 0; }
 
 .hidden { display: none !important; }
 
@@ -134,7 +141,7 @@ body {
 #toolbar {
   position: absolute;
   top: .8cqw;
-  right: .8cqw;
+  right: calc(max(.8cqw, env(safe-area-inset-right)) - var(--side, 0px));
   display: flex;
   gap: .5cqw;
   z-index: 6;
@@ -186,6 +193,8 @@ button.icon.muted { opacity: .55; }
 .overlay {
   position: absolute;
   inset: 0;
+  left: calc(-1 * var(--side, 0px));    /* menus dim the whole screen, content stays on the arena */
+  right: calc(-1 * var(--side, 0px));
   z-index: 5;
   display: flex;
   flex-direction: column;
@@ -264,13 +273,13 @@ kbd {
 /* ---------- Touch controls ---------- */
 #touch {
   position: absolute;
-  left: 0;
-  right: 0;
+  left: calc(-1 * var(--side, 0px));    /* out to the screen edges, so thumbs sit over the side scenery */
+  right: calc(-1 * var(--side, 0px));
   bottom: 0;
   display: flex;
   justify-content: space-between;
   align-items: flex-end;
-  padding: 0 2cqw 2.5cqw;
+  padding: 0 max(2cqw, calc(env(safe-area-inset-right) + 6px)) max(2.5cqw, env(safe-area-inset-bottom)) max(2cqw, calc(env(safe-area-inset-left) + 6px));
   pointer-events: none;
   z-index: 3;
 }

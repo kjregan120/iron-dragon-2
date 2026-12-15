@@ -1,7 +1,7 @@
 """Generates the stage 3 scenery: Kurogane Forge, the Iron Dragon's mountain fortress at dusk.
 
 Run from the repo root:  python tools/gen_forge.py
-Writes assets/images/forge/background.png (1024x576), assets/images/forge/brazier.png
+Writes assets/images/forge/background_wide.png (1504x576: the 1024-wide arena plus 240 px of scenery each side), assets/images/forge/brazier.png
 (6-frame iron fire basket) and assets/images/forge/furnace.png (6-frame furnace mouth).
 
 Painted the same way as the temple (tools/gen_temple.py): at half resolution (512x288) with
@@ -13,6 +13,10 @@ import numpy as np
 from PIL import Image, ImageDraw
 
 W, H = 512, 288
+# Extra scenery on each side (half-res px) so the stage can fill wide screens: the scene is
+# painted in the same coordinates as before (0..W is the arena) on a canvas OX wider each side.
+OX = 120
+WF = W + 2 * OX
 GROUND = 241
 OUT = os.path.join('assets', 'images', 'forge')
 rng = np.random.default_rng(11)
@@ -29,28 +33,43 @@ def hexc(h):
 
 
 class FillDraw:
-    """ImageDraw wrapper whose shapes default to filled white (masks)"""
+    """ImageDraw wrapper whose shapes default to filled white (masks). Coordinates are scene
+    coordinates; they are shifted by OX into the wider canvas."""
     def __init__(self, img):
         self.d = ImageDraw.Draw(img)
 
     def __getattr__(self, name):
         fn = getattr(self.d, name)
 
-        def call(*args, **kw):
+        def call(xy, *args, **kw):
             kw.setdefault('fill', 255)
-            return fn(*args, **kw)
+            return fn(shift_xy(xy), *args, **kw)
         return call
+
+
+def shift_xy(a):
+    """move x coordinates (every even entry of a flat list, or the x of each point) by OX"""
+    if isinstance(a, (list, tuple)):
+        if a and all(isinstance(v, (int, float, np.integer, np.floating)) for v in a):
+            return type(a)(v + OX if i % 2 == 0 else v for i, v in enumerate(a))
+        return type(a)(shift_xy(v) for v in a)
+    return a
 
 
 class Canvas:
     def __init__(self):
-        self.a = np.zeros((H, W, 3), dtype=float)
-        ys, xs = np.mgrid[0:H, 0:W]
-        self.ys, self.xs = ys, xs
+        self.a = np.zeros((H, WF, 3), dtype=float)
+        ys, xs = np.mgrid[0:H, 0:WF]
+        self.ys, self.xs = ys, xs - OX   # scene x (negative in the left margin)
+        self.col = xs                    # canvas column, for indexing per-column arrays
         self.th = BAYER[ys % 4, xs % 4]
 
+    def px(self, y, x, color):
+        if -OX <= x < W + OX:
+            self.a[y, x + OX] = color
+
     def mask(self, draw_fn):
-        m = Image.new('L', (W, H), 0)
+        m = Image.new('L', (WF, H), 0)
         draw_fn(FillDraw(m))
         return np.array(m) > 0
 
@@ -82,12 +101,13 @@ cv = Canvas()
 
 # ---------------------------------------------------------------- sky: smoke-red dusk
 cv.gradient(0, 215, ['#140b12', '#1f0f16', '#2e141a', '#46191c', '#6a2420', '#953724', '#b8522a'])
-for _ in range(40):
-    x, y = rng.integers(0, W), rng.integers(0, 60)
-    cv.a[y, x] = hexc(rng.choice(['#5e3a44', '#8a6066']))
+for _ in range(58):
+    x, y = rng.integers(-OX, W + OX), rng.integers(0, 60)
+    cv.px(y, x, hexc(rng.choice(['#5e3a44', '#8a6066'])))
 # drifting ash clouds
 for cy, x0, x1, col in ((40, 30, 210, '#2a1218'), (46, 60, 170, '#22101a'), (70, 260, 470, '#3a171c'),
-                        (76, 300, 430, '#311419'), (104, 0, 150, '#4f1d1e'), (110, 20, 120, '#45191c')):
+                        (76, 300, 430, '#311419'), (104, 0, 150, '#4f1d1e'), (110, 20, 120, '#45191c'),
+                        (52, -118, -20, '#2a1218'), (64, 520, 630, '#3a171c'), (100, -110, -30, '#4f1d1e')):
     for x in range(x0, x1):
         h = 3 + 3 * math.sin((x - x0) / (x1 - x0) * math.pi) + math.sin(x * 0.3) * 1.2
         cv.fill((cv.xs == x) & (cv.ys > cy - h) & (cv.ys < cy + h * 0.6), col)
@@ -122,15 +142,15 @@ for k in range(11):
 # ---------------------------------------------------------------- far ridges
 def ridge(base, amp, seed):
     r = np.random.default_rng(seed)
-    xs = np.arange(W)
-    y = np.full(W, float(base))
+    xs = np.arange(WF) - OX
+    y = np.full(WF, float(base))
     for k, f in enumerate((1 / 190, 1 / 90, 1 / 41, 1 / 17)):
         y -= amp * (0.55 ** k) * np.sin(xs * f * 2 * math.pi + r.uniform(0, 6.28))
     return y
 
 
 r1 = ridge(196, 14, 3)
-cv.fill(cv.ys > r1[cv.xs], '#2a121a')
+cv.fill(cv.ys > r1[cv.col], '#2a121a')
 haze = (cv.ys > 180) & (cv.ys < 214)
 cv.blend(haze, '#6e2a24', np.clip(1 - np.abs(cv.ys - 204) / 14, 0, 1) * 0.55)
 
@@ -173,13 +193,13 @@ keep(118, 214)
 WALL_TOP, WALL_BASE = 202, 228
 cv.fill((cv.ys >= WALL_TOP) & (cv.ys < WALL_BASE), '#3a272a')
 cv.gradient(WALL_TOP + 4, WALL_BASE, ['#4a3234', '#3a272a', '#2e1f23'])
-for x in range(0, W, 26):                                              # timber posts
+for x in range(-130, W + OX, 26):                                            # timber posts
     cv.fill((cv.xs >= x) & (cv.xs < x + 3) & (cv.ys >= WALL_TOP + 3) & (cv.ys < WALL_BASE), '#22151a')
-for x in range(13, W, 52):                                             # arrow slits
+for x in range(-143, W + OX, 52):                                           # arrow slits
     cv.fill((cv.xs >= x) & (cv.xs < x + 2) & (cv.ys >= WALL_TOP + 9) & (cv.ys < WALL_TOP + 17), '#140b10')
 cv.fill((cv.ys >= WALL_TOP - 4) & (cv.ys < WALL_TOP + 3), '#1a1015')      # tiled cap
 cv.fill((cv.ys == WALL_TOP - 4), '#6a3430')
-for x in range(0, W, 4):
+for x in range(-OX, W + OX, 4):
     cv.fill((cv.xs == x) & (cv.ys >= WALL_TOP - 3) & (cv.ys < WALL_TOP + 3), '#26161b')
 
 
@@ -203,11 +223,12 @@ def banner(x, top, h=46):
 banner(196, 150)
 banner(262, 158)
 banner(340, 150)
+banner(-84, 156)
 
 
 # ---------------------------------------------------------------- the forge (right): open timber shed and furnace
 def forge():
-    x0, x1, base = 392, 512, 230
+    x0, x1, base = 392, 650, 230   # runs off the right edge of the widest screens
     top = 168
     # back of the shed in deep shadow, lit from the furnace
     cv.fill(cv.mask(lambda d: d.rectangle([x0, top, x1, base])), '#1c1014')
@@ -242,7 +263,7 @@ def forge():
     cv.fill(cv.mask(lambda d: d.line([(x0 - 14, top + 2), (x0 - 4, top - 12), (x1, top - 18)], width=1)), '#7a3a30')
     for k in range(4, 18, 4):
         cv.fill(roof & (cv.ys == top - k) & (cv.xs > x0 - 6 + k), '#23121a')
-    for px in (x0, x1 - 5):
+    for px in (x0, 560):
         cv.fill(cv.mask(lambda d: d.rectangle([px, top + 2, px + 4, base])), '#2e1a1a')
         cv.fill(cv.mask(lambda d: d.line([(px + 4, top + 2), (px + 4, base)])), '#7a3e2c')   # furnace-lit edge
     cv.fill(cv.mask(lambda d: d.rectangle([x0 - 4, base - 2, x1, base + 1])), '#2a1a1c')
@@ -275,9 +296,9 @@ def chain(x, length):
     cv.fill(cv.mask(lambda d: d.arc([x - 4, hy - 1, x + 4, hy + 7], 0, 200, width=2)), '#6e5c64')   # hook
 
 
-cv.fill(cv.mask(lambda d: d.rectangle([0, 0, 120, 5])), '#1a1015')            # crossbeam
-cv.fill(cv.mask(lambda d: d.line([(0, 5), (120, 5)])), '#5a2c28')
-for x, L in ((14, 64), (38, 44), (70, 82), (100, 36)):
+cv.fill(cv.mask(lambda d: d.rectangle([-OX - 4, 0, 120, 5])), '#1a1015')            # crossbeam
+cv.fill(cv.mask(lambda d: d.line([(-OX - 4, 5), (120, 5)])), '#5a2c28')
+for x, L in ((-102, 54), (-64, 92), (-30, 40), (14, 64), (38, 44), (70, 82), (100, 36)):
     chain(x, L)
 
 
@@ -315,31 +336,30 @@ cv.gradient(CH + 3, GROUND - 1, ['#3a2a2c', '#46322f', '#523a34'])
 for y in range(CH + 4, GROUND - 1, 3):
     cv.fill((cv.ys == y) & ((cv.xs + y * 5) % 17 < 3), '#2e2024')
 cv.fill((cv.ys >= GROUND - 1) & (cv.ys < GROUND + 7), '#24181c')
-x = 0
-while x < W:
+x = -OX
+while x < W + OX:
     w = int(rng.integers(14, 24))
     cv.fill(cv.mask(lambda d: d.rectangle([x + 1, GROUND - 1, x + w - 1, GROUND + 5])), '#5a4a4e')
     cv.fill(cv.mask(lambda d: d.line([(x + 1, GROUND - 1), (x + w - 2, GROUND - 1)])), '#8a767a')
     cv.fill(cv.mask(lambda d: d.line([(x + 1, GROUND + 5), (x + w - 1, GROUND + 5)])), '#3a2c30')
     for rx in (x + 3, x + w - 4):                                       # iron rivets
-        if rx < W:
-            cv.a[GROUND + 2, rx] = hexc('#2a2026')
+        cv.px(GROUND + 2, rx, hexc('#2a2026'))
     x += w
 cv.gradient(GROUND + 7, H, ['#24161a', '#1c1014', '#140a0e'])
-for _ in range(220):
-    x, y = rng.integers(0, W), rng.integers(GROUND + 9, H)
-    cv.a[y, x] = hexc(rng.choice(['#30202a', '#0e080a', '#3a2228']))
-for _ in range(40):                                                     # glowing cinders in the dirt
-    x, y = rng.integers(0, W), rng.integers(GROUND + 9, H)
-    cv.a[y, x] = hexc(rng.choice(['#a8401c', '#e07028']))
+for _ in range(320):
+    x, y = rng.integers(-OX, W + OX), rng.integers(GROUND + 9, H)
+    cv.px(y, x, hexc(rng.choice(['#30202a', '#0e080a', '#3a2228'])))
+for _ in range(58):                                                     # glowing cinders in the dirt
+    x, y = rng.integers(-OX, W + OX), rng.integers(GROUND + 9, H)
+    cv.px(y, x, hexc(rng.choice(['#a8401c', '#e07028'])))
 # ash and slag flecks on the yard
-for _ in range(80):
-    x, y = rng.integers(0, W), rng.integers(CH + 4, GROUND - 1)
-    cv.a[y, x] = hexc(rng.choice(['#6a5254', '#2a1c20', '#8a5040']))
+for _ in range(116):
+    x, y = rng.integers(-OX, W + OX), rng.integers(CH + 4, GROUND - 1)
+    cv.px(y, x, hexc(rng.choice(['#6a5254', '#2a1c20', '#8a5040'])))
 
 os.makedirs(OUT, exist_ok=True)
 img = Image.fromarray(np.clip(cv.a, 0, 255).astype(np.uint8), 'RGB')
-img.resize((W * 2, H * 2), Image.NEAREST).save(os.path.join(OUT, 'background.png'))
+img.resize((WF * 2, H * 2), Image.NEAREST).save(os.path.join(OUT, 'background_wide.png'))
 
 
 # ---------------------------------------------------------------- iron brazier (fire basket on a tripod), 6 frames
