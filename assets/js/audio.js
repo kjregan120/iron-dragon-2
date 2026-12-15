@@ -72,6 +72,27 @@ const Sound = (() => {
       tone({ type: 'sine', f0: 120, f1: 32, dur: 0.4, vol: 0.9 })
       noise({ dur: 0.25, vol: 0.4, type: 'lowpass', f0: 900, f1: 200, q: 0.8 })
     },
+    fang() {                // Dragon Fang: a long low whoosh that rises into the cut
+      if (!ready()) return
+      noise({ dur: 0.3, vol: 0.55, f0: 6500, f1: 500, q: 2, attack: 0.05 })
+      tone({ type: 'sawtooth', f0: 260, f1: 900, dur: 0.18, vol: 0.07, lp: 2400, when: 0.1 })
+      taiko(0.02, 0.35)
+    },
+    fire() {                // fire breath: a rushing roar with crackle on top
+      if (!ready()) return
+      noise({ dur: 0.9, vol: 0.6, type: 'lowpass', f0: 300, f1: 2400, q: 0.7, attack: 0.12, when: 0.25 })
+      noise({ dur: 0.8, vol: 0.18, type: 'highpass', f0: 5000, q: 0.5, attack: 0.05, when: 0.3 })
+      tone({ type: 'sawtooth', f0: 110, f1: 70, dur: 0.9, vol: 0.12, lp: 500, attack: 0.1, when: 0.25 })
+      tone({ type: 'sine', f0: 200, f1: 420, dur: 0.3, vol: 0.06 })    // the inhale
+    },
+    roar() {                // the boss enters phase 2
+      if (!ready()) return
+      tone({ type: 'sawtooth', f0: 92, f1: 52, dur: 1.3, vol: 0.32, lp: 650, attack: 0.06 })
+      tone({ type: 'square', f0: 140, f1: 66, dur: 1.1, vol: 0.1, lp: 900, attack: 0.04 })
+      noise({ dur: 1.2, vol: 0.45, type: 'lowpass', f0: 800, f1: 180, q: 0.8, attack: 0.05 })
+      taiko(0, 1)
+      taiko(0.35, 0.8)
+    },
     hit() {                 // blade connects
       if (!ready()) return
       tone({ type: 'sine', f0: 190, f1: 45, dur: 0.22, vol: 0.9 })
@@ -143,6 +164,12 @@ const Sound = (() => {
     o.start(t); o.stop(t + 0.5)
   }
 
+  function clang(when, vol = 0.12, dest = sfxBus) {   // hammer on an anvil
+    tone({ type: 'square', f0: 1760, f1: 1700, dur: 0.22, vol, lp: 4200, when, dest })
+    tone({ type: 'sine', f0: 2637, dur: 0.3, vol: vol * 0.6, when, dest })
+    noise({ dur: 0.04, vol: vol * 1.5, type: 'highpass', f0: 3000, when, dest })
+  }
+
   // 4-bar loops in the Japanese "In" scale, 16 steps per bar
   const _ = 0
   const SONGS = [
@@ -169,10 +196,23 @@ const Sound = (() => {
       bass: [0, 2, 8, 10, 12], octaveUp: [10],
       taiko: { 0: 0.9, 3: 0.4, 6: 0.55, 8: 0.9, 11: 0.4, 12: 0.6, 14: 0.5 },
       bpm: 118
+    },
+    { // stage 3 - Kurogane Forge, the Iron Dragon's theme (E F A B C): driving bass, anvil on the backbeat
+      melody: [
+        76,_,_,77, 76,_,72,_, 71,_,72,_, 69,_,_,_,
+        71,_,72,_, 71,_,69,_, 65,_,64,_, _,_,64,_,
+        76,_,_,81, 77,_,76,_, 77,_,81,_, 83,_,_,_,
+        84,_,83,_, 81,_,77,_, 76,_,72,_, 71,_,_,_
+      ],
+      roots: [40, 41, 36, 35],   // E, F, C, B
+      bass: [0, 2, 4, 6, 8, 10, 12, 14], octaveUp: [6, 14],
+      taiko: { 0: 1, 3: 0.4, 6: 0.6, 8: 1, 10: 0.4, 11: 0.5, 12: 0.7, 14: 0.6 },
+      anvil: [4, 12],
+      bpm: 146
     }
   ]
   let song = SONGS[0], STEP = 60 / song.bpm / 4
-  let musicTimer = null, nextTime = 0, step = 0
+  let musicTimer = null, nextTime = 0, step = 0, tempo = 1
 
   function schedule() {
     while (nextTime < ctx.currentTime + 0.12) {
@@ -185,6 +225,7 @@ const Sound = (() => {
         tone({ type: 'triangle', f0: midi(r), dur: STEP * 1.8, vol: 0.5, when, dest: musicBus })
       }
       if (song.taiko[inBar]) taiko(when, song.taiko[inBar], musicBus)
+      if (song.anvil && song.anvil.includes(inBar)) clang(when, 0.07, musicBus)
       if (inBar % 4 === 2) noise({ dur: 0.05, vol: 0.12, type: 'highpass', f0: 7000, when, dest: musicBus })
       nextTime += STEP
       step++
@@ -194,11 +235,16 @@ const Sound = (() => {
   function startMusic(track = 0) {
     if (!ctx || musicTimer) return
     song = SONGS[track] || SONGS[0]
-    STEP = 60 / song.bpm / 4
+    STEP = 60 / (song.bpm * tempo) / 4
     step = 0
     nextTime = ctx.currentTime + 0.05
     musicTimer = setInterval(schedule, 25)
     schedule()
+  }
+  // speed the current song up or down (the boss's phase 2 plays faster)
+  function setTempo(m) {
+    tempo = m
+    STEP = 60 / (song.bpm * tempo) / 4
   }
   function stopMusic() {
     clearInterval(musicTimer); musicTimer = null
@@ -214,7 +260,7 @@ const Sound = (() => {
   }
 
   return {
-    init, sfx, startMusic, stopMusic, setSfx, setMusic,
+    init, sfx, startMusic, stopMusic, setTempo, setSfx, setMusic,
     get sfxOn() { return sfxOn }, get musicOn() { return musicOn }
   }
 })()

@@ -12,6 +12,7 @@ const $ = id => document.getElementById(id)
 const ui = {
   hud: $('hud'), timer: $('timer'), banner: $('banner'),
   p1Health: $('playerHealth'), p2Health: $('enemyHealth'), p2name: $('p2name'),
+  p1Special: $('p1Special'), p2Special: $('p2Special'),
   btnPause: $('btnPause'), btnSound: $('btnSound'), btnMusic: $('btnMusic'),
   rotateHint: $('rotateHint'), resultText: $('resultText'), resultSub: $('resultSub'),
   menus: {
@@ -37,10 +38,18 @@ const player = new Fighter({
     jump:    { imageSrc: './assets/images/samuraiMack/Jump.png', framesMax: 2 },
     fall:    { imageSrc: './assets/images/samuraiMack/Fall.png', framesMax: 2 },
     attack1: { imageSrc: './assets/images/samuraiMack/Attack1.png', framesMax: 6 },
+    attack2: { imageSrc: './assets/images/samuraiMack/Attack2.png', framesMax: 6 },
     takeHit: { imageSrc: './assets/images/samuraiMack/Take Hit - white silhouette.png', framesMax: 4 },
     death:   { imageSrc: './assets/images/samuraiMack/Death.png', framesMax: 6 }
   },
-  attackBox: { offset: { x: 100, y: 50 }, width: 150, height: 50 }
+  attackBox: { offset: { x: 100, y: 50 }, width: 150, height: 50 },
+  // DRAGON FANG: a lunging low sweep. Hits hard and closes distance, but it's slow to start,
+  // has a cooldown and passes under a jumping opponent.
+  special: {
+    damage: 30, hitFrame: 4, knock: 13, cooldown: 180, sound: 'fang',
+    lunge: { frame: 3, speed: 17 },
+    attackBox: { offset: { x: 40, y: 40 }, width: 220, height: 100 }
+  }
 })
 
 let enemy = new Fighter({
@@ -58,10 +67,16 @@ let enemy = new Fighter({
     jump:    { imageSrc: './assets/images/kenji/Jump.png', framesMax: 2 },
     fall:    { imageSrc: './assets/images/kenji/Fall.png', framesMax: 2 },
     attack1: { imageSrc: './assets/images/kenji/Attack1.png', framesMax: 4 },
+    attack2: { imageSrc: './assets/images/kenji/Attack2.png', framesMax: 4 },
     takeHit: { imageSrc: './assets/images/kenji/Take hit.png', framesMax: 3 },
     death:   { imageSrc: './assets/images/kenji/Death.png', framesMax: 7 }
   },
-  attackBox: { offset: { x: -125, y: 50 }, width: 175, height: 50 }
+  attackBox: { offset: { x: -125, y: 50 }, width: 175, height: 50 },
+  // RISING CRESCENT: a tall arc that also catches opponents in the air
+  special: {
+    damage: 24, hitFrame: 1, knock: 10, cooldown: 240, sound: 'swing',
+    attackBox: { offset: { x: -175, y: -50 }, width: 225, height: 200 }
+  }
 })
 
 // Stage 2 villain: a hulking oni-masked warrior monk with an iron kanabo club.
@@ -90,9 +105,47 @@ const onimaru = new Fighter({
   attackBox: { offset: { x: 40, y: -10 }, width: 150, height: 150 }
 })
 
+// Stage 3 boss: TETSURYU, the Iron Dragon. An armored warlord with a long naginata.
+// Below half health he ignites: faster, harder hitting, and he starts breathing fire.
+const tetsuryu = new Fighter({
+  name: 'TETSURYU',
+  position: { x: 770, y: 0 },
+  imageSrc: './assets/images/tetsuryu/Idle.png',
+  framesMax: 6,
+  scale: 2.5,
+  width: 60,
+  offset: { x: 220, y: 168 },
+  baseFacing: 1,
+  startFacing: -1,
+  hitFrame: 3,
+  // poise: after a stagger he shrugs off further hits for 0.75 s. In phase 2 he is also armored mid-swing.
+  stats: { damage: 22, speed: 4.2, jump: -17, maxHealth: 200, weight: 1.6, poise: 45 },
+  phase2: { at: 0.5, stats: { damage: 26, speed: 5.4, armor: true }, holdScale: 0.8 },
+  sprites: {
+    idle:    { imageSrc: './assets/images/tetsuryu/Idle.png', framesMax: 6, framesHold: 8 },
+    run:     { imageSrc: './assets/images/tetsuryu/Run.png', framesMax: 8, framesHold: 5 },
+    jump:    { imageSrc: './assets/images/tetsuryu/Jump.png', framesMax: 2 },
+    fall:    { imageSrc: './assets/images/tetsuryu/Fall.png', framesMax: 2 },
+    attack1: { imageSrc: './assets/images/tetsuryu/Attack1.png', framesMax: 6, framesHold: 6 },
+    // a long, glowing inhale (the tell) before the flame
+    attack2: { imageSrc: './assets/images/tetsuryu/Attack2.png', framesMax: 8, holds: [16, 16, 5, 6, 6, 6, 6, 6] },
+    takeHit: { imageSrc: './assets/images/tetsuryu/Take Hit.png', framesMax: 4 },
+    death:   { imageSrc: './assets/images/tetsuryu/Death.png', framesMax: 8, framesHold: 7 }
+  },
+  attackBox: { offset: { x: 50, y: -20 }, width: 180, height: 110 },
+  // DRAGON'S BREATH (phase 2 only): a long cone of fire at head height. Jump it or stay out of reach.
+  special: {
+    damage: 28, hitFrame: 3, knock: 10, cooldown: 200, sound: 'fire', phase2Only: true,
+    attackBox: { offset: { x: 80, y: -45 }, width: 320, height: 115 }
+  }
+})
+
 // ---------- Stages ----------
 const lantern = x => new Sprite({
   position: { x, y: GROUND_LINE - 128 }, imageSrc: './assets/images/temple/lantern.png', scale: 2, framesMax: 6, framesHold: 8
+})
+const brazier = x => new Sprite({
+  position: { x, y: GROUND_LINE - 144 }, imageSrc: './assets/images/forge/brazier.png', scale: 2, framesMax: 6, framesHold: 6
 })
 const STAGES = [
   {
@@ -104,9 +157,19 @@ const STAGES = [
     name: 'Kurayama Temple', rival: onimaru, music: 1, petals: true,
     background: new Sprite({ position: { x: 0, y: 0 }, imageSrc: './assets/images/temple/background.png' }),
     props: [lantern(300), lantern(640)]
+  },
+  {
+    name: 'Kurogane Forge', rival: tetsuryu, music: 2, embers: true, time: 80,
+    outro: 'The Iron Dragon has fallen. His forge, and his name, are yours.',
+    background: new Sprite({ position: { x: 0, y: 0 }, imageSrc: './assets/images/forge/background.png' }),
+    props: [
+      brazier(250), brazier(700),
+      new Sprite({ position: { x: 872, y: 392 }, imageSrc: './assets/images/forge/furnace.png', scale: 2, framesMax: 6, framesHold: 7 })
+    ]
   }
 ]
-STAGES[1].props[1].framesElapsed = 3   // keep the two flames out of step
+STAGES[1].props[1].framesElapsed = 3   // keep the flames out of step
+STAGES[2].props[1].framesElapsed = 4
 
 let stageIndex = 0
 let stage = STAGES[0]
@@ -120,6 +183,7 @@ function setStage(i) {
   cpu.self = enemy
   enemy.reset()
   game.petals = stage.petals ? makePetals(46) : []
+  game.embers = stage.embers ? makeEmbers(40) : []
 }
 
 // ---------- Game state ----------
@@ -135,7 +199,9 @@ const game = {
   overFrames: 0,
   shake: 0,
   sparks: [],
-  petals: []
+  petals: [],
+  embers: [],   // stage embers rising from the forge
+  aura: []      // embers streaming off an enraged boss
 }
 
 // ---------- Menus ----------
@@ -170,9 +236,10 @@ function startMatch(mode) {
   cpu.reset()
   player.reset()
   enemy.reset()
-  game.timeLeft = ROUND_TIME
+  game.timeLeft = stage.time || ROUND_TIME
   game.frame = 0
   game.sparks = []
+  game.aura = []
   game.shake = 0
   game.paused = false
   game.state = 'countdown'
@@ -180,14 +247,20 @@ function startMatch(mode) {
   ui.p1Health.style.width = '100%'
   ui.p2Health.style.width = '100%'
   ui.p2name.textContent = mode === 'one' ? `${enemy.name} · CPU ${game.level.toUpperCase()}` : enemy.name
-  ui.timer.textContent = ROUND_TIME
+  ui.timer.textContent = game.timeLeft
   ui.timer.classList.remove('low')
+  ui.p1Special.parentElement.classList.toggle('hidden', !player.special)
+  ui.p2Special.parentElement.classList.toggle('hidden', !enemy.special)
+  Input.setSpecials({ p1: !!player.special, p2: !!enemy.special })
+  lastCharge.p1 = lastCharge.p2 = null
+  updateSpecialUI()
   ui.hud.classList.remove('hidden')
   ui.btnPause.classList.remove('hidden')
   showMenu(null)
   Input.showTouch(true)
   updateRotateHint()
   Sound.stopMusic()
+  Sound.setTempo(1)
   Sound.startMusic(stage.music)
 }
 
@@ -246,7 +319,7 @@ function controlFighter(f, opp, dir, actions) {
   f.velocity.x = 0
   if (f.busy) return
   // face your opponent (but don't spin around mid-swing)
-  if (!f.is('attack1') && Math.abs(opp.center - f.center) > 4) f.facing = Math.sign(opp.center - f.center)
+  if (!f.attacking && Math.abs(opp.center - f.center) > 4) f.facing = Math.sign(opp.center - f.center)
 
   if (dir) {
     f.velocity.x = dir * f.stats.speed
@@ -256,25 +329,55 @@ function controlFighter(f, opp, dir, actions) {
   }
   if (actions.jump && f.jump()) Sound.sfx.jump()
   if (actions.attack && f.attack()) f.stats.heavy ? Sound.sfx.heavySwing() : Sound.sfx.swing()
+  else if (actions.special && f.specialAttack()) Sound.sfx[f.special.sound || 'swing']()
 
   if (f.velocity.y < 0) f.switchSprite('jump')
   else if (f.velocity.y > 0) f.switchSprite('fall')
 }
 
 function resolveAttack(attacker, defender) {
-  if (!attacker.isAttacking || !attacker.is('attack1')) { attacker.isAttacking = false; return }
-  if (attacker.framesCurrent !== attacker.hitFrame) return
+  const move = attacker.move
+  if (!attacker.isAttacking || !move) { attacker.isAttacking = false; return }
+  if (attacker.framesCurrent !== move.hitFrame) return
   attacker.isAttacking = false
-  if (attacker.stats.heavy) { Sound.sfx.smash(); game.shake = Math.max(game.shake, 5) }   // the club hits the dirt
+  if (move.heavy) { Sound.sfx.smash(); game.shake = Math.max(game.shake, 5) }   // the club hits the dirt
   if (defender.health <= 0) return
   if (rectangularCollision({ rectangle1: attacker, rectangle2: defender })) {
-    defender.takeHit(attacker.stats.damage, Math.sign(defender.center - attacker.center) || attacker.facing)
+    const big = move.heavy || attacker.is('attack2')
+    defender.takeHit(move.damage, Math.sign(defender.center - attacker.center) || attacker.facing, move.knock)
     const bar = defender === player ? ui.p1Health : ui.p2Health
     bar.style.width = defender.healthPct + '%'
-    game.shake = attacker.stats.heavy ? 16 : 10
-    spawnSparks(defender.center, defender.position.y + 70, attacker.facing)
+    game.shake = big ? 16 : 10
+    spawnSparks(defender.center, defender.position.y + 70, attacker.facing, attacker.special && attacker.special.sound === 'fire' && attacker.is('attack2'))
     if (defender.health <= 0) Sound.sfx.ko()
     else Sound.sfx.hit()
+    if (defender.justEnraged) onEnrage(defender)
+  }
+}
+
+// the boss crosses into phase 2
+function onEnrage(f) {
+  f.justEnraged = false
+  banner('THE DRAGON AWAKENS', true)
+  Sound.sfx.roar()
+  Sound.setTempo(1.18)
+  game.shake = 26
+  for (let i = 0; i < 40; i++) game.aura.push(newAuraEmber(f, rand(-6, 6), rand(-9, -2)))
+}
+
+// ---------- Special-move meters (HUD) and touch-button cooldown rings ----------
+const lastCharge = { p1: null, p2: null }
+function updateSpecialUI() {
+  for (const [pid, f, bar] of [['p1', player, ui.p1Special], ['p2', enemy, ui.p2Special]]) {
+    if (!f.special) continue
+    const charge = Math.round(f.specialCharge * 50) / 50   // 0 = ready
+    if (charge === lastCharge[pid]) continue
+    lastCharge[pid] = charge
+    bar.style.width = (1 - charge) * 100 + '%'
+    bar.parentElement.classList.toggle('ready', charge === 0)
+    const locked = !!f.special.phase2Only && !f.enraged
+    bar.parentElement.classList.toggle('locked', locked)
+    Input.setSpecialCharge(pid, charge, locked)
   }
 }
 
@@ -290,9 +393,52 @@ function separate() {
   }
 }
 
-function spawnSparks(x, y, dir) {
-  for (let i = 0; i < 14; i++) {
-    game.sparks.push({ x, y, vx: dir * rand(1, 7) + rand(-2, 2), vy: rand(-6, 2), life: rand(14, 26) })
+function spawnSparks(x, y, dir, fire = false) {
+  for (let i = 0; i < (fire ? 22 : 14); i++) {
+    game.sparks.push({ x, y, vx: dir * rand(1, 7) + rand(-2, 2), vy: rand(-6, 2), life: rand(14, 26), fire })
+  }
+}
+
+// ---------- Rising embers (forge stage) and the enraged boss's aura ----------
+function makeEmbers(n) {
+  return Array.from({ length: n }, (_, i) => respawnEmber({ front: i % 4 === 0 }, true))
+}
+function respawnEmber(e, anywhere = false) {
+  const fromForge = Math.random() < 0.45
+  e.x = fromForge ? rand(840, 960) : rand(0, canvas.width)
+  e.y = anywhere ? rand(80, GROUND_LINE) : fromForge ? rand(380, 440) : rand(GROUND_LINE - 30, GROUND_LINE + 10)
+  e.vx = rand(-0.6, 0.15); e.vy = rand(-1.3, -0.45)
+  e.ph = rand(0, Math.PI * 2)
+  e.top = rand(40, 260)
+  return e
+}
+function updateEmbers() {
+  for (const e of game.embers) {
+    e.ph += 0.12
+    e.x += e.vx + Math.sin(e.ph) * 0.4
+    e.y += e.vy
+    if (e.y < e.top || e.x < -10) respawnEmber(e)
+  }
+  for (const a of game.aura) { a.x += a.vx; a.y += a.vy; a.vy *= 0.98; a.life-- }
+  game.aura = game.aura.filter(a => a.life > 0)
+  if (game.state !== 'menu' && enemy.enraged && !enemy.dead && game.frame % 2 === 0) game.aura.push(newAuraEmber(enemy))
+}
+function newAuraEmber(f, vx = rand(-0.6, 0.6), vy = rand(-2.6, -1.2)) {
+  return { x: f.center + rand(-28, 28), y: f.position.y + rand(10, 150), vx, vy, life: rand(18, 34) }
+}
+function drawEmbers(front) {
+  for (const e of game.embers) {
+    if (e.front !== front) continue
+    const hot = Math.sin(e.ph * 1.7) > 0.2
+    c.fillStyle = hot ? '#ffc95a' : '#f06a24'
+    const s = front ? 3 : 2
+    c.fillRect(Math.round(e.x), Math.round(e.y), s, s)
+  }
+}
+function drawAura() {
+  for (const a of game.aura) {
+    c.fillStyle = a.life > 22 ? '#ffe08a' : a.life > 10 ? '#ff8a2a' : '#c0361c'
+    c.fillRect(Math.round(a.x), Math.round(a.y), 3, 3)
   }
 }
 
@@ -342,7 +488,7 @@ function endRound(reason) {
   else text = p1Won ? 'Player 1 Wins' : 'Player 2 Wins'
   ui.resultText.textContent = text
   ui.resultSub.textContent = (reason === 'ko' ? 'K.O.!' : 'Time up!') +
-    (cleared ? ` ${enemy.name} has fallen. The mountain is free.` : '')
+    (cleared ? ' ' + (stage.outro || `${enemy.name} has fallen.`) : '')
   ui.btnNext.classList.toggle('hidden', !hasNext)
   if (hasNext) ui.btnNext.textContent = `Next: ${STAGES[stageIndex + 1].name}`
   banner(reason === 'ko' ? 'K.O.' : 'TIME')
@@ -369,6 +515,7 @@ function update() {
   if (game.paused) return
   for (const p of stage.props) p.step()
   updatePetals()
+  updateEmbers()
 
   if (game.state === 'menu') {
     // idle attract-mode animation behind the menu
@@ -378,7 +525,7 @@ function update() {
   }
 
   game.frame++
-  let p1Actions = { jump: false, attack: false }, p2Actions = { jump: false, attack: false }
+  let p1Actions = { jump: false, attack: false, special: false }, p2Actions = { jump: false, attack: false, special: false }
   let p1Dir = 0, p2Dir = 0
 
   if (game.state === 'countdown') {
@@ -430,6 +577,13 @@ function update() {
     if (player.health <= 0 || enemy.health <= 0) endRound('ko')
   }
 
+  // a white flash for hits that don't stagger; the enraged boss smoulders
+  for (const f of [player, enemy]) {
+    f.tint = f.flash > 0 ? 'rgba(255, 255, 255, 0.75)'
+      : f.enraged && !f.dead ? `rgba(255, 86, 24, ${(0.2 + 0.1 * Math.sin(game.frame * 0.15)).toFixed(3)})` : null
+  }
+  updateSpecialUI()
+
   for (const s of game.sparks) { s.x += s.vx; s.y += s.vy; s.vy += 0.4; s.life-- }
   game.sparks = game.sparks.filter(s => s.life > 0)
   if (game.shake > 0) game.shake--
@@ -443,13 +597,16 @@ function render() {
   stage.background.draw(c)
   for (const p of stage.props) p.draw(c)
   drawPetals(false)
+  drawEmbers(false)
   c.fillStyle = 'rgba(255, 255, 255, 0.15)'   // contrast between fighters and background
   c.fillRect(-20, -20, canvas.width + 40, canvas.height + 40)
   // draw the attacker on top so the weapon is visible
-  if (player.isAttacking) { enemy.draw(c); player.draw(c) } else { player.draw(c); enemy.draw(c) }
+  if (player.attacking && !enemy.attacking) { enemy.draw(c); player.draw(c) } else { player.draw(c); enemy.draw(c) }
+  drawAura()
   drawPetals(true)
+  drawEmbers(true)
   for (const s of game.sparks) {
-    c.fillStyle = s.life > 10 ? '#fff7c2' : '#fb923c'
+    c.fillStyle = s.life > 10 ? (s.fire ? '#ffc95a' : '#fff7c2') : (s.fire ? '#e0461c' : '#fb923c')
     c.fillRect(s.x, s.y, 4, 4)
   }
   c.restore()
